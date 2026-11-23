@@ -33,9 +33,13 @@ function isImage(fileName) {
   return ['jpg','jpeg','png','gif','webp'].includes(ext)
 }
 
-function CaseFiles({ caseId, canUpload = false, uploadedBy = null }) {
+// canDelete shows a Remove button on each file. Only the admin case view turns it on; the
+// database independently allows deletes by admins only (case_files + storage policies).
+// onRemoved(fileName) lets the caller record the removal (CaseDetail writes an Activity Log entry).
+function CaseFiles({ caseId, canUpload = false, uploadedBy = null, canDelete = false, onRemoved = null }) {
   const [files, setFiles] = useState([])
   const [uploading, setUploading] = useState(false)
+  const [removingId, setRemovingId] = useState(null)
   const [uploadError, setUploadError] = useState(null)
   const [dragOver, setDragOver] = useState(false)
   const fileInputRef = useRef(null)
@@ -107,6 +111,34 @@ function CaseFiles({ caseId, canUpload = false, uploadedBy = null }) {
     await loadFiles()
     setUploading(false)
     if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
+  async function handleRemove(f) {
+    if (!window.confirm(`Permanently remove "${f.file_name}" from this case?\n\nThe file will be deleted and its public link will stop working. This cannot be undone.`)) return
+    setRemovingId(f.id)
+    setUploadError(null)
+    try {
+      // 1. Delete the stored file first, so a failure can never leave a public file with no record.
+      const { data: removed, error: storageErr } = await supabase.storage.from('case-files').remove([f.file_path])
+      if (storageErr) throw new Error('storage')
+      if (!removed || removed.length === 0) {
+        // Storage returns nothing both when permission is denied and when the file is already
+        // gone. If the public link still works we were blocked; if not, only the record is left.
+        const stillThere = await fetch(getPublicUrl(f.file_path), { method: 'HEAD' }).then(r => r.ok).catch(() => true)
+        if (stillThere) throw new Error('storage')
+      }
+      // 2. Delete the record (select() lets us notice a silent permission block).
+      const { data: gone, error: rowErr } = await supabase.from('case_files').delete().eq('id', f.id).select()
+      if (rowErr || !gone || gone.length === 0) throw new Error('record')
+      if (onRemoved) await onRemoved(f.file_name)
+      await loadFiles()
+    } catch (e) {
+      setUploadError(e.message === 'record'
+        ? `The file was deleted but its record could not be removed. Reload the page and try again.`
+        : `Could not remove ${f.file_name}. Please try again.`)
+      await loadFiles()
+    }
+    setRemovingId(null)
   }
 
   function handleFileInput(e) {
@@ -223,6 +255,15 @@ function CaseFiles({ caseId, canUpload = false, uploadedBy = null }) {
                 >
                   View
                 </a>
+                {canDelete && (
+                  <button
+                    onClick={() => handleRemove(f)}
+                    disabled={removingId === f.id}
+                    style={{ padding: '4px 10px', backgroundColor: '#ffffff', color: '#dc2626', border: '1px solid #dc2626', borderRadius: '4px', fontSize: '12px', fontWeight: '600', cursor: removingId === f.id ? 'default' : 'pointer', whiteSpace: 'nowrap', flexShrink: 0, opacity: removingId === f.id ? 0.6 : 1 }}
+                  >
+                    {removingId === f.id ? 'Removing...' : 'Remove'}
+                  </button>
+                )}
               </div>
             )
           })}

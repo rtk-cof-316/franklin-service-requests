@@ -1002,7 +1002,13 @@ async function handleArchiveCheckbox(field, value, label) {
               <span style={{ fontSize: '11px', color: '#9ca3af' }}>Visible to public</span>
             </div>
             <div style={styles.cardBody}>
-              <CaseFiles caseId={caseId} canUpload={true} uploadedBy={userEmail} />
+              <CaseFiles
+                caseId={caseId}
+                canUpload={true}
+                uploadedBy={userEmail}
+                canDelete={isAdmin}
+                onRemoved={async (fileName) => { await logAudit(caseId, `Attachment removed: ${fileName}`, userEmail); await loadAuditLog() }}
+              />
             </div>
           </div>
 

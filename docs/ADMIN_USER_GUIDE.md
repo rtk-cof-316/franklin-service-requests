@@ -87,6 +87,7 @@ Opening any case (via **View** from a dashboard) shows:
 - **One card per department assigned to the case** — each shows that department's own status, a **Refer To Department** dropdown, and (for you specifically) a **Save** button and a **-- Refer to department --** dropdown to update or hand off that department's piece directly from the admin view, without having to log in as that department.
 - **Public comment box** — anything posted here is visible to the resident. Use it for real updates you want them to see.
 - **Internal note box** — staff-only, never shown to the resident. Use it for anything you don't want public.
+- **Attachments** — files added to the case. They are **visible to the public** on the Check Service Request Status page. If someone attaches the wrong file, an administrator can click the red **Remove** button next to it and confirm. The file is deleted permanently, its public link stops working, and the removal is recorded in the **Activity Log** ("Attachment removed: filename"). The Remove button only appears for administrators; department staff and the public never see it.
 - **Print Work Order** and **Export Full Case** buttons at the top — see [§10](#10-reports).
 
 ## 6. Reassigning, referring, and closing a case
