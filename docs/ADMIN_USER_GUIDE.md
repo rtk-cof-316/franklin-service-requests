@@ -59,7 +59,7 @@ A resident fills out **Submit a Request** (no login needed). They pick an **issu
 | Property Assessment / Valuation | **Both** Assessing and Fire/Code |
 | Website / Communications | City Manager |
 | Right to Know Request, Other | City Manager |
-| Noise / Nuisance / Animal / Crime | *(blocked — the resident is redirected to the police non-emergency line instead of being allowed to submit)* |
+| Noise / Nuisance / Animal / Crime | Police/Prosecutor (since 2026-12-03; it used to be blocked with a pop-up sending residents to the police non-emergency line) |
 
 This table reflects real settings that get adjusted from time to time as workflows change — if a case doesn't seem to be going where you expect, that's the first thing worth double-checking (this is configured in the database, not something you can change from a screen yet).
 
@@ -67,7 +67,7 @@ A case can also be checked as a **Right-to-Know request (RSA 91-A)** — that's 
 
 The moment a case is submitted, it's automatically assigned to the right department (or departments) and that department gets a notification email — you don't have to manually route a normal case.
 
-**Only these departments use this system:** MSD, Fire/Code, PZ, Assessing, **City Manager's Office** (the cityhall@ and cmoffice@ admins; cases are routed here automatically), and **City Manager** (cases that need the City Manager himself, who is emailed at citymgr@; nothing is routed here automatically). Choose City Manager from the same **Refer To Department** or **Add department...** lists when the City Manager has to resolve something personally; he finds those cases under Admin, then Departments. Any case that sits 2 weeks with no update is also escalated to him automatically by email. Legal, Police/Prosecutor, Parks & Rec, IT, Finance, and Human Resources don't, so cases can't be assigned or referred to them. Under the status field on a case, staff see a notice explaining what to do instead: email that department directly, close out the case on their end, and add a public comment saying who has the case and why. (Past cases that were handled by those departments still show them.)
+**These departments use this system:** MSD, Fire/Code, PZ, Assessing, Police/Prosecutor, Finance, Parks & Rec, Library, Welfare, City Clerks & Tax Collector, **City Manager's Office** (the cityhall@ and cmoffice@ admins; cases are routed here automatically), and **City Manager** (cases that need the City Manager himself, who is emailed at citymgr@; nothing is routed here automatically). Choose City Manager from the same **Refer To Department** or **Add department...** lists when the City Manager has to resolve something personally; he finds those cases under Admin, then Departments. Any case that sits 2 weeks with no update is also escalated to him automatically by email. Finance, Parks & Rec, Library, Welfare, and City Clerks & Tax Collector have no issue type of their own; they get cases when someone refers or adds them. Legal, Human Resources, and IT are not departments in this system and can't be chosen; some older cases still list them from before they were removed.
 
 ## 4. Triaging and routing a case
 

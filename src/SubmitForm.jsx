@@ -5,17 +5,12 @@ import CaseFiles from './CaseFiles'
 const SUPABASE_URL = 'https://sdibtkmmcegthmytmzvy.supabase.co'
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
 
-const RESTRICTED_ISSUE_TYPE_NAME = 'Noise / Nuisance / Animal / Crime'
 const RTK_ISSUE_TYPE_NAME = 'Right to Know Request'
 
 // Departments Brenda is the routing override recipient for (see departmentRecipients.ts).
 // New-case notifications to her are limited to these, since every other department now
 // handles its own incoming cases without her involvement.
 const ADMIN_ASSOCIATED_DEPARTMENTS = ["City Manager's Office", 'IT']
-
-const POLICE_REFERRAL_TEXT = `This is a non-emergency request system and is not designed to address noise, nuisance, animal, or crime-related concerns — these need to be reported directly to the Franklin Police Department for a timely response.
-
-Please use the non-emergency line at (603) 934-2535 for incidents that are not in progress, and call 911 for emergencies or crimes currently occurring.`
 
 const POLICY_TEXT = `Franklin Service Request System — Policy
 
@@ -36,7 +31,7 @@ PHOTOS AND FILES
 You may attach photos or files to support your request. To keep the system usable for everyone, there are limits on file size and the number of files per request. Requests with excessive or unnecessary attachments may be trimmed to keep the record clear and manageable.
 
 POLICE MATTERS
-This system is not connected to the Franklin Police Department. If your request involves a police matter or a records request from the police, we will close the request here and direct you to contact Franklin Police Department directly at (603) 934-2535.
+Noise, nuisance, animal, and crime-related requests submitted here are sent to the Franklin Police Department. This system is not for emergencies or crimes in progress: call 911. For other urgent police matters, call the non-emergency line at (603) 934-2535.
 
 QUESTIONS
 If you have questions about how this system works or about a specific request, contact cmoffice@franklinnh.gov`
@@ -389,27 +384,6 @@ function PolicyModal({ onClose }) {
   )
 }
 
-function PoliceReferralModal({ onClose }) {
-  return (
-    <div style={styles.modalOverlay} onClick={onClose}>
-      <div style={styles.modalCard} onClick={e => e.stopPropagation()}>
-        <div style={styles.modalHeader}>
-          <h2 style={styles.modalTitle}>Please Contact the Police Department</h2>
-          <button style={styles.modalCloseBtn} onClick={onClose}>✕</button>
-        </div>
-        <div style={styles.modalBody}>
-          {POLICE_REFERRAL_TEXT.split('\n\n').map((paragraph, i) => (
-            <p key={i} style={{ fontSize: '14px', color: '#374151', lineHeight: '1.7', margin: '0 0 12px 0' }}>{paragraph}</p>
-          ))}
-        </div>
-        <div style={styles.modalFooter}>
-          <button style={styles.modalCloseFooterBtn} onClick={onClose}>OK, I Understand</button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 function SubmitForm() {
   const [issueTypes, setIssueTypes] = useState([])
   const [formData, setFormData] = useState({
@@ -423,7 +397,6 @@ function SubmitForm() {
   })
   const [policyAcknowledged, setPolicyAcknowledged] = useState(false)
   const [showPolicyModal, setShowPolicyModal] = useState(false)
-  const [showPoliceModal, setShowPoliceModal] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [caseNumber, setCaseNumber] = useState('')
   const [newCaseId, setNewCaseId] = useState(null)
@@ -440,14 +413,6 @@ function SubmitForm() {
   function handleChange(e) {
     const { name, value, type, checked } = e.target
 
-    if (name === 'issue_type_id') {
-      const selected = issueTypes.find(t => t.id === parseInt(value))
-      if (selected && selected.name === RESTRICTED_ISSUE_TYPE_NAME) {
-        setShowPoliceModal(true)
-        return
-      }
-    }
-
     setFormData(prev => ({
       ...prev,
       [name]: type === 'checkbox' ? checked : value,
@@ -462,19 +427,15 @@ function SubmitForm() {
       return
     }
 
-    const restrictedCheckIssueType = issueTypes.find(t => t.id === parseInt(formData.issue_type_id))
-    if (restrictedCheckIssueType && restrictedCheckIssueType.name === RESTRICTED_ISSUE_TYPE_NAME) {
-      setShowPoliceModal(true)
-      return
-    }
+    const chosenIssueType = issueTypes.find(t => t.id === parseInt(formData.issue_type_id))
 
     // The Right-to-Know checkbox sits at the very top of the form and is easy to tick by
     // accident on an ordinary service request (e.g. 376-26). A 91-A case skips department
     // auto-close and gets the records workflow, so double-check when the issue type picked
     // doesn't look like a records request.
-    if (formData.is_91a && restrictedCheckIssueType && restrictedCheckIssueType.name !== RTK_ISSUE_TYPE_NAME) {
+    if (formData.is_91a && chosenIssueType && chosenIssueType.name !== RTK_ISSUE_TYPE_NAME) {
       const confirmed = window.confirm(
-        `You checked "Right-to-Know request (RSA 91-A)", but chose the issue type "${restrictedCheckIssueType.name}".\n\n` +
+        `You checked "Right-to-Know request (RSA 91-A)", but chose the issue type "${chosenIssueType.name}".\n\n` +
         'A Right-to-Know request is a request for copies of public records. If you are reporting an issue or asking for a service, it is not a Right-to-Know request.\n\n' +
         'Click OK to submit this as a Right-to-Know request, or Cancel to uncheck the box and review your request.'
       )
@@ -719,7 +680,6 @@ function SubmitForm() {
   return (
     <div style={styles.page}>
       {showPolicyModal && <PolicyModal onClose={() => setShowPolicyModal(false)} />}
-      {showPoliceModal && <PoliceReferralModal onClose={() => setShowPoliceModal(false)} />}
 
       <div style={styles.card}>
         <div style={styles.header}>
