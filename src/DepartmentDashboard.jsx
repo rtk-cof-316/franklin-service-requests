@@ -362,6 +362,17 @@ function latestDate(...dates) {
   return dates.filter(Boolean).sort().pop() || null
 }
 
+// Same rule as the daily reminder emails (daily-case-check): while a follow-up due date is
+// today or later the department is legitimately waiting, so the case is never flagged; once
+// it passes, the 7-day clock counts from that date (or from later real activity).
+function needsUpdate(lastActivityAt, followupDueDate) {
+  if (followupDueDate) {
+    const today = new Date().toLocaleDateString('en-CA') // YYYY-MM-DD, local time
+    if (followupDueDate.slice(0, 10) >= today) return false
+  }
+  return daysSince(latestDate(lastActivityAt, followupDueDate)) >= 7
+}
+
 function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint, isAdminView = false }) {
   const [cases, setCases] = useState([])
   const [departmentName, setDepartmentName] = useState('')
@@ -476,8 +487,7 @@ function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint
           const isOpen = !c.dept_status_is_closing
           const cd = bestRowByCase[c.id]
           const lastActivityAt = latestDate(cd?.status_changed_at, lastCommentAtByCase[c.id], cd?.created_at, c.date_submitted)
-          const daysSilent = daysSince(lastActivityAt)
-          return isOpen && daysSilent >= 7
+          return isOpen && needsUpdate(lastActivityAt, c.followup_due_date)
         })
         setUrgentCount(urgentCases.length)
         setUrgentCaseIds(new Set(urgentCases.map(c => c.id)))
@@ -559,7 +569,7 @@ function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint
               {urgentCount} open case{urgentCount !== 1 ? 's have' : ' has'} had no status change or public comment in over 7 days.
             </div>
             <div style={styles.urgentSub}>
-              Please open these cases and either update the status or post a public comment so residents can see that work is in progress. Use the "Needs Update" filter to find them quickly.
+              Please open these cases and either update the status or post a public comment so residents can see that work is in progress. Use the "Needs Update" filter to find them quickly. Waiting on a deadline? Set a Follow-up Due Date and the case won't be flagged until that date passes.
             </div>
           </div>
         </div>

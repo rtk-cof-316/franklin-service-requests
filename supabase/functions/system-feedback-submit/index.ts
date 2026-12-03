@@ -41,7 +41,10 @@ async function sendBrevoEmail(to: string, subject: string, htmlContent: string) 
     headers: { 'Content-Type': 'application/json', 'api-key': brevoKey },
     body: JSON.stringify({ sender: BREVO_SENDER, to: [{ email: to }], subject, htmlContent }),
   })
+  // Log Brevo's messageId on success too: if a notice never arrives, search Brevo's
+  // Transactional > Logs for this id to see whether it was delivered, bounced, or blocked.
   if (!res.ok) console.error('Brevo send failed', res.status, await res.text())
+  else console.log('feedback email accepted by Brevo', to, (await res.json().catch(() => ({})))?.messageId)
 }
 
 Deno.serve(async (req) => {

@@ -240,8 +240,8 @@ This spans four places that must agree on the same two rules, and have historica
 | Where | File | What it does |
 |---|---|---|
 | Daily reminder/escalation email | `supabase/functions/daily-case-check/index.ts` | 3-day silence digest email per department; 2-week escalation email to both the department and the City Manager's Office |
-| Admin quick view | `src/AdminDashboard.jsx` — "📊 Department Accountability" table | Per-department tally of rows with no *recent* comment/status change (see §5.4) |
-| Department banner | `src/DepartmentDashboard.jsx` — "⚠️ Needs Update" filter | Flags a department's own cases silent 7+ days since their last real movement (see §5.4) |
+| Admin quick view | `src/AdminDashboard.jsx` — "📊 Department Accountability" table | Per-department tally of rows with no *recent* comment/status change, honoring the follow-up date the same way (see §5.4) |
+| Department banner | `src/DepartmentDashboard.jsx` — "⚠️ Needs Update" filter | Flags a department's own cases silent 7+ days since their last real movement, except while a follow-up due date is today or later (see §5.4) |
 | Printable report | `src/PrintEscalatedCasesReport.jsx` — "🚨 Escalated Cases Report" | Full narrative of every currently-escalated case, grouped by department, for the City Manager |
 
 ### 5.1 The follow-up-date exception

@@ -113,7 +113,7 @@ Below the filters, the **📊 Department Accountability** section shows, per dep
 
 Click **Departments** (only visible to you) to pick any department and see exactly what that department's own staff see when they log in — read-only, with no password-change option. Each department's own **My Cases** view has:
 
-- **My Cases** table with a filter dropdown that includes **⚠️ Needs Update (n)** — cases with no status change or public comment recently.
+- **My Cases** table with a filter dropdown that includes **⚠️ Needs Update (n)** — cases with no status change or public comment in 7+ days. A case with a Follow-up Due Date that hasn't passed yet is never flagged; after the date passes, the 7 days count from it.
 - A yellow reminder banner when any cases need attention: *"Please open these cases and either update the status or post a public comment so residents can see that work is in progress. Use the "Needs Update" filter to find them quickly."*
 - Checkboxes to select multiple cases, then **Print Work Orders** to print all of them at once, or **Clear** to deselect.
 - A department-performance panel: case volume this year, typical resolution time (compared citywide), how often they post public updates, and a status breakdown.

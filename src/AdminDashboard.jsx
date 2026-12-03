@@ -272,6 +272,18 @@ function latestDate(...dates) {
   return dates.filter(Boolean).sort().pop() || null
 }
 
+// Same rule as the daily reminder emails (daily-case-check) and DepartmentDashboard: no
+// flag while a follow-up due date is today or later; once it passes, the 7-day clock counts
+// from that date (or from later real activity).
+function silentSevenDays(lastActivityAt, followupDueDate) {
+  if (followupDueDate) {
+    const today = new Date().toLocaleDateString('en-CA') // YYYY-MM-DD, local time
+    if (followupDueDate.slice(0, 10) >= today) return false
+  }
+  const days = daysSince(latestDate(lastActivityAt, followupDueDate))
+  return days !== null && days >= 7
+}
+
 function AdminDashboard({ onViewCase, refreshKey, onPrintEscalatedReport }) {
   const [cases, setCases] = useState([])
   const [loading, setLoading] = useState(true)
@@ -340,7 +352,7 @@ function AdminDashboard({ onViewCase, refreshKey, onPrintEscalatedReport }) {
 
     const { data: allCases } = await supabase
       .from('cases')
-      .select('id, date_submitted')
+      .select('id, date_submitted, followup_due_date')
 
     const { data: allComments } = await supabase
       .from('case_comments')
@@ -352,7 +364,11 @@ function AdminDashboard({ onViewCase, refreshKey, onPrintEscalatedReport }) {
     }
 
     const dateSubmittedByCaseId = {}
-    allCases.forEach(c => { dateSubmittedByCaseId[c.id] = c.date_submitted })
+    const followupDueByCaseId = {}
+    allCases.forEach(c => {
+      dateSubmittedByCaseId[c.id] = c.date_submitted
+      followupDueByCaseId[c.id] = c.followup_due_date
+    })
 
     // Latest comment date per (case, department) — not just whether one was EVER posted.
     // A department that commented once, months ago, and has been silent ever since must
@@ -387,8 +403,7 @@ function AdminDashboard({ onViewCase, refreshKey, onPrintEscalatedReport }) {
       // above, so a case that had ever been touched even once could never be flagged again
       // no matter how long it had been silent since).
       const lastActivityAt = latestDate(cd.status_changed_at, lastCommentAt, cd.created_at, dateSubmittedByCaseId[cd.case_id])
-      const daysSilent = daysSince(lastActivityAt)
-      if (daysSilent !== null && daysSilent >= 7) deptMap[deptName].over_7_days++
+      if (silentSevenDays(lastActivityAt, followupDueByCaseId[cd.case_id])) deptMap[deptName].over_7_days++
     })
 
     const sorted = Object.values(deptMap).sort((a, b) => b.over_7_days - a.over_7_days)
