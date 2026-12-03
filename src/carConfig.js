@@ -9,7 +9,7 @@
 export const CAR_MODULE_ENABLED = false
 
 export const CAR_ADMINS = {
-  brenda: { email: 'bdemers@franklinnh.gov', name: 'Brenda Demers' },
+  brenda: { email: 'cmoffice@franklinnh.gov', name: "City Manager's Office" },
   cityManager: { email: 'citymgr@franklinnh.gov', name: 'Mitch Kloewer' },
 }
 

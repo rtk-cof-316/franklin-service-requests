@@ -354,7 +354,7 @@ Deno.serve(async (req) => {
               </div>
               <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;" />
               <div style="background-color: #f9fafb; border-left: 3px solid #d1d5db; padding: 12px 16px; font-size: 12px; color: #6b7280; line-height: 1.6;">
-                This is an automated notification for Brenda Demers, City Manager's Office. Please do not reply to this email.
+                This is an automated notification for the City Manager's Office (cmoffice@franklinnh.gov). Please do not reply to this email.
               </div>
             </div>
             <div style="padding: 16px 32px; text-align: center; font-size: 11px; color: #9ca3af;">
@@ -483,7 +483,7 @@ Deno.serve(async (req) => {
       headers: { 'Content-Type': 'application/json', 'api-key': brevoKey },
       body: JSON.stringify({
         sender: { name: 'City of Franklin NH', email: 'noreply.franklin.sr@gmail.com' },
-        to: [{ email: 'bdemers@franklinnh.gov', name: 'Brenda Demers' }],
+        to: [{ email: 'cmoffice@franklinnh.gov', name: "City Manager's Office" }],
         subject: `MOU Sent Back for Your Review — ${submissionNumber}`,
         htmlContent: mouEmailShell(
           'Sent Back for Your Review',
@@ -499,7 +499,7 @@ Deno.serve(async (req) => {
   if (body.type === 'mou_ready_for_council') {
     const { submissionNumber, orgName } = body
     const results = []
-    for (const to of [{ email: 'bdemers@franklinnh.gov', name: 'Brenda Demers' }, { email: 'citymgr@franklinnh.gov', name: 'Mitch Kloewer' }]) {
+    for (const to of [{ email: 'cmoffice@franklinnh.gov', name: "City Manager's Office" }, { email: 'citymgr@franklinnh.gov', name: 'Mitch Kloewer' }]) {
       const res = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'api-key': brevoKey },
@@ -524,7 +524,7 @@ Deno.serve(async (req) => {
     const { submissionNumber, orgName, orgEmail, decision } = body
     const decisionLabel = decision === 'approved' ? 'Approved' : 'Denied'
     const recipients = [
-      { email: 'bdemers@franklinnh.gov', name: 'Brenda Demers' },
+      { email: 'cmoffice@franklinnh.gov', name: "City Manager's Office" },
       { email: 'citymgr@franklinnh.gov', name: 'Mitch Kloewer' },
     ]
     if (orgEmail) recipients.push({ email: orgEmail, name: orgName })
@@ -555,7 +555,7 @@ Deno.serve(async (req) => {
   const CAR_ADMIN_URL = 'https://franklin-service-requests-39a5.vercel.app/?page=admin-car'
   const CAR_STATUS_URL = 'https://franklin-service-requests-39a5.vercel.app/?page=car-status'
   const CAR_REVIEWERS = [
-    { email: 'bdemers@franklinnh.gov', name: 'Brenda Demers' },
+    { email: 'cmoffice@franklinnh.gov', name: "City Manager's Office" },
     { email: 'citymgr@franklinnh.gov', name: 'Mitch Kloewer' },
   ]
 

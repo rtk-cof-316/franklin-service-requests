@@ -3,6 +3,6 @@
 // notification routing and stage-based email content — mirrored in src/mouConfig.js for
 // the client side. Keep both in sync if either address ever changes.
 export const MOU_REVIEWERS = {
-  brenda: { email: 'bdemers@franklinnh.gov', name: 'Brenda Demers' },
+  brenda: { email: 'cmoffice@franklinnh.gov', name: "City Manager's Office" },
   cityManager: { email: 'citymgr@franklinnh.gov', name: 'Mitch Kloewer' },
 }

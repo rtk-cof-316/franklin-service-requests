@@ -11,7 +11,7 @@
 export const MOU_MODULE_ENABLED = false
 
 export const MOU_REVIEWERS = {
-  brenda: { email: 'bdemers@franklinnh.gov', name: 'Brenda Demers' },
+  brenda: { email: 'cmoffice@franklinnh.gov', name: "City Manager's Office" },
   cityManager: { email: 'citymgr@franklinnh.gov', name: 'Mitch Kloewer' },
 }
 

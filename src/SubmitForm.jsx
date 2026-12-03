@@ -357,7 +357,7 @@ function PolicyModal({ onClose }) {
         <div style={styles.modalBody}>
           {POLICY_TEXT.split('\n\n').map((section, i) => {
             const lines = section.split('\n')
-            const isHeading = lines[0] === lines[0].toUpperCase() && lines[0].trim().length > 0 && !lines[0].includes('bdemers')
+            const isHeading = lines[0] === lines[0].toUpperCase() && lines[0].trim().length > 0 && !lines[0].includes('@')
             return (
               <div key={i} style={{ marginBottom: '16px' }}>
                 {isHeading ? (
