@@ -257,12 +257,6 @@ function formatDate(dateStr) {
   return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-function daysUntil(dateStr) {
-  if (!dateStr) return null
-  const diff = new Date(dateStr) - new Date()
-  return Math.ceil(diff / (1000 * 60 * 60 * 24))
-}
-
 function daysSince(dateStr) {
   if (!dateStr) return null
   const diff = new Date() - new Date(dateStr)
@@ -276,6 +270,24 @@ function latestDate(...dates) {
 // Same rule as the daily reminder emails (daily-case-check) and DepartmentDashboard: no
 // flag while a follow-up due date is today or later; once it passes, the 7-day clock counts
 // from that date (or from later real activity).
+// Whole calendar days from today (local) to a YYYY-MM-DD follow-up date; negative = overdue.
+// Parses the date part as a LOCAL date so Eastern time never shifts it by a day.
+function daysUntilDate(dateStr) {
+  const [y, m, d] = dateStr.slice(0, 10).split('-').map(Number)
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return Math.round((new Date(y, m - 1, d) - today) / (1000 * 60 * 60 * 24))
+}
+
+// Follow-up dates are per department (case_departments.followup_due_date). For the All Cases
+// table, show the soonest date among the departments still open on the case, and whose it is.
+function withNextFollowup(c) {
+  const next = (c.case_departments || [])
+    .filter(cd => cd.followup_due_date && !cd.statuses?.is_closing)
+    .sort((a, b) => a.followup_due_date.localeCompare(b.followup_due_date))[0]
+  return { ...c, next_followup: next ? { date: next.followup_due_date, dept: next.departments?.name } : null }
+}
+
 function silentSevenDays(lastActivityAt, followupDueDate) {
   if (followupDueDate) {
     const today = new Date().toLocaleDateString('en-CA') // YYYY-MM-DD, local time
@@ -331,14 +343,14 @@ function AdminDashboard({ onViewCase, refreshKey, onPrintEscalatedReport }) {
       .from('cases')
       .select(`
         id, case_number, date_submitted, location, description, is_91a,
-        followup_due_date, closed_date,
+        closed_date,
         archive_network_folder, archive_initial_export, archive_closed_export,
         statuses ( name, is_closing ),
         issue_types ( name ),
-        case_departments ( departments ( name ), statuses ( name, is_closing ), escalated_at )
+        case_departments ( departments ( name ), statuses ( name, is_closing ), escalated_at, followup_due_date )
       `)
       .order('date_submitted', { ascending: false })
-    if (!error) setCases(data || [])
+    if (!error) setCases((data || []).map(withNextFollowup))
     setLoading(false)
   }
 
@@ -349,11 +361,11 @@ function AdminDashboard({ onViewCase, refreshKey, onPrintEscalatedReport }) {
     // counted just because the case as a whole is still open under some other department.
     const { data: caseDepts } = await supabase
       .from('case_departments')
-      .select('case_id, department_id, created_at, status_changed_at, departments ( name ), statuses ( name, is_closing )')
+      .select('case_id, department_id, created_at, status_changed_at, followup_due_date, departments ( name ), statuses ( name, is_closing )')
 
     const { data: allCases } = await supabase
       .from('cases')
-      .select('id, date_submitted, followup_due_date')
+      .select('id, date_submitted')
 
     const { data: allComments } = await supabase
       .from('case_comments')
@@ -365,11 +377,7 @@ function AdminDashboard({ onViewCase, refreshKey, onPrintEscalatedReport }) {
     }
 
     const dateSubmittedByCaseId = {}
-    const followupDueByCaseId = {}
-    allCases.forEach(c => {
-      dateSubmittedByCaseId[c.id] = c.date_submitted
-      followupDueByCaseId[c.id] = c.followup_due_date
-    })
+    allCases.forEach(c => { dateSubmittedByCaseId[c.id] = c.date_submitted })
 
     // Latest comment date per (case, department) — not just whether one was EVER posted.
     // A department that commented once, months ago, and has been silent ever since must
@@ -404,7 +412,7 @@ function AdminDashboard({ onViewCase, refreshKey, onPrintEscalatedReport }) {
       // above, so a case that had ever been touched even once could never be flagged again
       // no matter how long it had been silent since).
       const lastActivityAt = latestDate(cd.status_changed_at, lastCommentAt, cd.created_at, dateSubmittedByCaseId[cd.case_id])
-      if (silentSevenDays(lastActivityAt, followupDueByCaseId[cd.case_id])) deptMap[deptName].over_7_days++
+      if (silentSevenDays(lastActivityAt, cd.followup_due_date)) deptMap[deptName].over_7_days++
     })
 
     const sorted = Object.values(deptMap).sort((a, b) => b.over_7_days - a.over_7_days)
@@ -440,11 +448,12 @@ function AdminDashboard({ onViewCase, refreshKey, onPrintEscalatedReport }) {
   })
 
   const openCases = cases.filter(c => !c.statuses?.is_closing)
-  const upcomingFollowups = cases.filter(c => {
-    if (!c.followup_due_date) return false
-    const days = daysUntil(c.followup_due_date)
-    return days !== null && days >= -999 && days <= 10
-  }).sort((a, b) => new Date(a.followup_due_date) - new Date(b.followup_due_date))
+  // One line per open department with a follow-up date due within 10 days (or overdue).
+  const upcomingFollowups = cases.flatMap(c => (c.case_departments || [])
+    .filter(cd => cd.followup_due_date && !cd.statuses?.is_closing)
+    .map(cd => ({ ...c, followup_due_date: cd.followup_due_date, followup_dept: cd.departments?.name })))
+    .filter(c => daysUntilDate(c.followup_due_date) <= 10)
+    .sort((a, b) => a.followup_due_date.localeCompare(b.followup_due_date))
 
   return (
     <div style={styles.page}>
@@ -468,11 +477,11 @@ function AdminDashboard({ onViewCase, refreshKey, onPrintEscalatedReport }) {
             <div style={styles.noAlerts}>No upcoming follow-ups</div>
           ) : (
             upcomingFollowups.map(c => {
-              const days = daysUntil(c.followup_due_date)
+              const days = daysUntilDate(c.followup_due_date)
               return (
-                <div key={c.id} style={styles.alertRow}>
+                <div key={`${c.id}-${c.followup_dept}`} style={styles.alertRow}>
                   <span style={styles.alertCaseNum} onClick={() => onViewCase && onViewCase(c.id)}>#{c.case_number}</span>
-                  <span style={styles.alertLocation}>{c.location || c.description?.slice(0, 40)}</span>
+                  <span style={styles.alertLocation}>{c.followup_dept} · {c.location || c.description?.slice(0, 40)}</span>
                   <span style={days <= 0 ? styles.alertDate : days <= 3 ? styles.alertDate : styles.alertDateSoon}>
                     {days < 0 ? `${Math.abs(days)}d overdue` : days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `${days} days`}
                   </span>
@@ -612,7 +621,7 @@ function AdminDashboard({ onViewCase, refreshKey, onPrintEscalatedReport }) {
                     <span style={getStatusStyle(c.statuses?.name)}>{c.statuses?.name || '—'}</span>
                   </td>
                   <td style={styles.td}>
-                    <FollowupDueCell dateStr={c.followup_due_date} isOpen={!c.statuses?.is_closing} />
+                    <FollowupDueCell dateStr={c.next_followup?.date} dept={c.next_followup?.dept} isOpen={!c.statuses?.is_closing} />
                   </td>
                   <td style={styles.td}>
                     {c.case_departments?.length > 0

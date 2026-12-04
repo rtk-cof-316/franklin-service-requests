@@ -348,10 +348,14 @@ function formatDate(dateStr) {
   return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
+// Whole calendar days from today (local) to a 'YYYY-MM-DD' follow-up date; negative = overdue.
+// Parses it as a LOCAL date: new Date('YYYY-MM-DD') is midnight UTC, a day early in Eastern time.
 function daysUntil(dateStr) {
   if (!dateStr) return null
-  const diff = new Date(dateStr) - new Date()
-  return Math.ceil(diff / (1000 * 60 * 60 * 24))
+  const [y, m, d] = dateStr.slice(0, 10).split('-').map(Number)
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return Math.round((new Date(y, m - 1, d) - today) / (1000 * 60 * 60 * 24))
 }
 
 function daysSince(dateStr) {
@@ -412,7 +416,7 @@ function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint
 
     const { data: caseDepts } = await supabase
       .from('case_departments')
-      .select('case_id, created_at, status_changed_at, statuses ( name, is_closing )')
+      .select('case_id, created_at, status_changed_at, followup_due_date, statuses ( name, is_closing )')
       .eq('department_id', departmentId)
 
     if (!caseDepts || caseDepts.length === 0) {
@@ -447,7 +451,7 @@ function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint
 
     const { data, error } = await supabase
       .from('cases')
-      .select(`id, case_number, date_submitted, location, description, is_91a, followup_due_date, closed_date, issue_types ( name )`)
+      .select(`id, case_number, date_submitted, location, description, is_91a, closed_date, issue_types ( name )`)
       .in('id', caseIds)
       .order('date_submitted', { ascending: false })
 
@@ -456,6 +460,9 @@ function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint
         ...c,
         dept_status: deptStatusMap[c.id] || null,
         dept_status_is_closing: deptStatusClosingMap[c.id] || false,
+        // This department's own follow-up date (case_departments), not any other
+        // department's: each department pauses and clears its own reminders independently.
+        followup_due_date: bestRowByCase[c.id]?.followup_due_date || null,
       }))
       setCases(enriched)
 

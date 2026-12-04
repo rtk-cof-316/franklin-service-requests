@@ -69,6 +69,22 @@ function formatDateTime(dateStr) {
   return new Date(dateStr).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
 
+// Formats a 'YYYY-MM-DD' calendar date (e.g. a follow-up due date) as a local date, so it
+// never shows as the previous day in Eastern time the way new Date('YYYY-MM-DD') would.
+function formatDayOnly(dateStr) {
+  const [y, m, d] = dateStr.slice(0, 10).split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+// Audit text for a change to one department's follow-up due date, or null if unchanged.
+// Starts with the department name but never with "<dept> status ...", so the audit-log
+// regexes in department-performance / PrintEscalatedCasesReport don't mistake it for a
+// status change.
+function followupAuditText(deptName, oldDate, newDate) {
+  if ((oldDate || '') === (newDate || '')) return null
+  return newDate ? `${deptName} follow-up due date set to ${newDate}` : `${deptName} follow-up due date cleared`
+}
+
 async function logAudit(caseId, action, performedBy) {
   await supabase.from('case_audit_log').insert([{ case_id: caseId, action, performed_by: performedBy, created_at: new Date().toISOString() }])
 }
@@ -91,6 +107,8 @@ function CaseDetail({ caseId, onBack, userEmail, userRole, userDepartmentId, onP
 
   const [selectedStatus, setSelectedStatus] = useState('')
   const [selectedIssueType, setSelectedIssueType] = useState('')
+  // Follow-up due dates are per department (case_departments.followup_due_date, 'YYYY-MM-DD').
+  // followupDate = the logged-in department's own date; deptFollowupEdits = admin edits per row.
   const [followupDate, setFollowupDate] = useState('')
   const [is91a, setIs91a] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -103,6 +121,7 @@ function CaseDetail({ caseId, onBack, userEmail, userRole, userDepartmentId, onP
   const [submitterSuccess, setSubmitterSuccess] = useState(false)
 
   const [deptStatusEdits, setDeptStatusEdits] = useState({})
+  const [deptFollowupEdits, setDeptFollowupEdits] = useState({})
   const [savingDeptId, setSavingDeptId] = useState(null)
 
   const [myDeptAssignment, setMyDeptAssignment] = useState(null)
@@ -158,14 +177,13 @@ const [savingArchive, setSavingArchive] = useState(false)
   async function loadCase() {
     const { data } = await supabase
       .from('cases')
-      .select(`*, statuses ( id, name ), issue_types ( id, name ), case_departments ( id, department_id, created_at, departments ( name ), statuses ( id, name, is_closing ) )`)
+      .select(`*, statuses ( id, name ), issue_types ( id, name ), case_departments ( id, department_id, created_at, followup_due_date, departments ( name ), statuses ( id, name, is_closing ) )`)
       .eq('id', caseId)
       .single()
     if (data) {
       setCaseData(data)
       setSelectedStatus(data.statuses?.id || '')
       setSelectedIssueType(data.issue_types?.id || '')
-      setFollowupDate(data.followup_due_date ? data.followup_due_date.slice(0, 10) : '')
       setIs91a(data.is_91a || false)
       setArchiveNetworkFolder(data.archive_network_folder || false)
       setArchiveInitialExport(data.archive_initial_export || false)
@@ -174,8 +192,13 @@ const [savingArchive, setSavingArchive] = useState(false)
       setSubmitterEmail(data.submitter_email || '')
       setSubmitterPhone(data.submitter_phone || '')
       const edits = {}
-      data.case_departments?.forEach(cd => { edits[cd.id] = cd.statuses?.id || '' })
+      const followupEdits = {}
+      data.case_departments?.forEach(cd => {
+        edits[cd.id] = cd.statuses?.id || ''
+        followupEdits[cd.id] = cd.followup_due_date || ''
+      })
       setDeptStatusEdits(edits)
+      setDeptFollowupEdits(followupEdits)
       if (data.is_91a) loadRtkData()
       if (userRole === 'department' && userDepartmentId) {
         // A department can end up with more than one case_departments row for the same case
@@ -187,7 +210,11 @@ const [savingArchive, setSavingArchive] = useState(false)
         const myAssignments = (data.case_departments || []).filter(cd => cd.department_id === userDepartmentId)
         const myAssignment = myAssignments.find(cd => !cd.statuses?.is_closing)
           || myAssignments.slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0]
-        if (myAssignment) { setMyDeptAssignment(myAssignment); setDeptSelectedStatus(myAssignment.statuses?.id || '') }
+        if (myAssignment) {
+          setMyDeptAssignment(myAssignment)
+          setDeptSelectedStatus(myAssignment.statuses?.id || '')
+          setFollowupDate(myAssignment.followup_due_date || '')
+        }
       }
     }
   }
@@ -264,7 +291,6 @@ const [savingArchive, setSavingArchive] = useState(false)
     setSaveSuccess(false)
     const oldStatus = caseData.statuses?.name
     const newStatus = allStatuses.find(s => s.id === parseInt(selectedStatus))?.name
-    const oldFollowup = caseData.followup_due_date ? caseData.followup_due_date.slice(0, 10) : ''
     const oldIssueType = caseData.issue_types?.name
     const newIssueType = issueTypes.find(t => t.id === parseInt(selectedIssueType))?.name
     const old91a = caseData.is_91a
@@ -276,7 +302,6 @@ const [savingArchive, setSavingArchive] = useState(false)
     const updatePayload = {
       status_id: selectedStatus || null,
       issue_type_id: selectedIssueType || null,
-      followup_due_date: followupDate || null,
       is_91a: is91a,
     }
     if (isClosing) updatePayload.closed_date = new Date().toISOString()
@@ -299,10 +324,6 @@ const [savingArchive, setSavingArchive] = useState(false)
         }
       }
       if (newIssueType && newIssueType !== oldIssueType) await logAudit(caseId, `Issue type changed from "${oldIssueType || 'none'}" to "${newIssueType}"`, userEmail)
-      if (followupDate !== oldFollowup) {
-        if (followupDate) await logAudit(caseId, `Follow-up due date set to ${followupDate}`, userEmail)
-        else await logAudit(caseId, `Follow-up due date cleared`, userEmail)
-      }
       if (is91a !== old91a) {
         if (is91a) {
           await supabase.from('details_91a').insert([{ case_id: caseId }])
@@ -354,7 +375,11 @@ const [savingArchive, setSavingArchive] = useState(false)
       setSavingDeptId(null)
       return
     }
-    const updatePayload = { status_id: newStatusId }
+    // This department's own follow-up date. A closed side has nothing to follow up on, so
+    // closing it clears its date (and only its date: other departments keep theirs).
+    const oldFollowup = caseData.case_departments?.find(cd => cd.id === cdId)?.followup_due_date || ''
+    const newFollowup = newStatusIsClosing ? '' : (deptFollowupEdits[cdId] || '')
+    const updatePayload = { status_id: newStatusId, followup_due_date: newFollowup || null }
     if (statusChanged) updatePayload.status_changed_at = new Date().toISOString()
     if (statusChanged && newStatusIsClosing) updatePayload.closed_date = new Date().toISOString()
     if (statusChanged && oldStatusIsClosing && !newStatusIsClosing) updatePayload.closed_date = null
@@ -363,6 +388,8 @@ const [savingArchive, setSavingArchive] = useState(false)
       if (statusChanged) {
         await logAudit(caseId, `${deptName} status updated from "${oldStatusName || 'none'}" to "${newStatusName}" by admin`, userEmail)
       }
+      const followupText = followupAuditText(deptName, oldFollowup, newFollowup)
+      if (followupText) await logAudit(caseId, `${followupText} by admin`, userEmail)
       if (isReferral) {
         await announceReferral(parseInt(adminReferTargetDept[cdId]), deptName)
         setAdminReferTargetDept(prev => ({ ...prev, [cdId]: '' }))
@@ -378,11 +405,6 @@ const [savingArchive, setSavingArchive] = useState(false)
 
   async function handleSaveDeptStatus() {
     const selectedStatusIsClosing = allStatuses.find(s => s.id === parseInt(deptSelectedStatus))?.is_closing
-    if (selectedStatusIsClosing && followupDate) {
-      alert('Please clear the follow-up due date before closing this case.')
-      setSavingDeptStatus(false)
-      return
-    }
     const selectedStatusName = allStatuses.find(s => s.id === parseInt(deptSelectedStatus))?.name
     if (selectedStatusName === REFERRED_STATUS_NAME && !referTargetDept) {
       alert('Please select which department you are referring this case to.')
@@ -395,24 +417,24 @@ const [savingArchive, setSavingArchive] = useState(false)
     const oldStatusIsClosing = myDeptAssignment.statuses?.is_closing
     const newStatus = allStatuses.find(s => s.id === parseInt(deptSelectedStatus))?.name
     const statusChanged = Boolean(newStatus && newStatus !== oldStatus)
-    const oldFollowup = caseData.followup_due_date ? caseData.followup_due_date.slice(0, 10) : ''
+    // Only this department's own follow-up date. Closing its side clears it automatically;
+    // other departments' dates on the same case are never touched.
+    const oldFollowup = myDeptAssignment.followup_due_date || ''
+    const newFollowup = selectedStatusIsClosing ? '' : followupDate
     const isReferral = statusChanged && newStatus === REFERRED_STATUS_NAME && referTargetDept
     if (isReferral && !(await insertReferralAssignment(parseInt(referTargetDept)))) {
       setSavingDeptStatus(false)
       return
     }
-    await supabase.from('cases').update({ followup_due_date: followupDate || null }).eq('id', caseId)
-    const deptUpdatePayload = { status_id: parseInt(deptSelectedStatus) }
+    const deptUpdatePayload = { status_id: parseInt(deptSelectedStatus), followup_due_date: newFollowup || null }
     if (statusChanged) deptUpdatePayload.status_changed_at = new Date().toISOString()
     if (statusChanged && selectedStatusIsClosing) deptUpdatePayload.closed_date = new Date().toISOString()
     if (statusChanged && oldStatusIsClosing && !selectedStatusIsClosing) deptUpdatePayload.closed_date = null
     await supabase.from('case_departments').update(deptUpdatePayload).eq('id', myDeptAssignment.id)
     const auditParts = []
     if (statusChanged) auditParts.push(`${myDeptAssignment.departments?.name} status changed from "${oldStatus || 'none'}" to "${newStatus}"`)
-    if (followupDate !== oldFollowup) {
-      if (followupDate) auditParts.push(`Follow-up due date set to ${followupDate}`)
-      else auditParts.push(`Follow-up due date cleared`)
-    }
+    const followupText = followupAuditText(myDeptAssignment.departments?.name, oldFollowup, newFollowup)
+    if (followupText) auditParts.push(followupText)
     if (auditParts.length > 0) {
       await supabase.from('case_audit_log').insert([{ case_id: caseId, action: auditParts.join(', '), performed_by: userEmail, created_at: new Date().toISOString() }])
     }
@@ -1057,9 +1079,7 @@ async function handleArchiveCheckbox(field, value, label) {
                   <option value="">-- Select issue type --</option>
                   {issueTypes.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
                 </select>
-                <div style={{ ...styles.fieldLabel, marginBottom: '4px', marginTop: '8px' }}>Follow-up Due Date</div>
-                <div style={styles.inputHint}>Clear this date to remove from follow-up tracking</div>
-                <input type="date" style={styles.input} value={followupDate} onChange={e => setFollowupDate(e.target.value)} />
+                <div style={styles.inputHint}>Follow-up due dates are set per department, under Assigned Departments.</div>
                 <div style={styles.checkboxRow}>
                   <input type="checkbox" checked={is91a} onChange={e => setIs91a(e.target.checked)} style={{ accentColor: '#1a56a0', width: '15px', height: '15px' }} />
                   <span>This is a 91-A Right-to-Know request</span>
@@ -1137,7 +1157,7 @@ async function handleArchiveCheckbox(field, value, label) {
                   </>
                 )}
                 <div style={{ ...styles.fieldLabel, marginBottom: '4px' }}>Follow-up Due Date</div>
-                <div style={styles.inputHint}>Clear this date to remove from follow-up tracking</div>
+                <div style={styles.inputHint}>Your department's reminders pause until this date. Only affects your department; cleared automatically when you close your side.</div>
                 <input type="date" style={styles.input} value={followupDate} onChange={e => setFollowupDate(e.target.value)} />
                 <button style={savingDeptStatus ? styles.saveBtnDisabled : styles.saveBtn} onClick={handleSaveDeptStatus} disabled={savingDeptStatus}>
                   {savingDeptStatus ? 'Saving...' : 'Update My Status'}
@@ -1189,9 +1209,25 @@ async function handleArchiveCheckbox(field, value, label) {
                             {referableDepts(cd.departments?.name).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
                           </select>
                         )}
+                        {/* This department's own follow-up date; saved with the Save button above.
+                            Hidden for a closing status, since closing clears it. */}
+                        {!allStatuses.find(s => s.id === parseInt(deptStatusEdits[cd.id]))?.is_closing && (
+                          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: '#6b7280' }}>
+                            <span style={{ whiteSpace: 'nowrap' }}>Follow-up due</span>
+                            <input
+                              type="date"
+                              style={{ ...styles.input, marginBottom: 0, flex: 1, fontSize: '12px', padding: '4px 8px' }}
+                              value={deptFollowupEdits[cd.id] || ''}
+                              onChange={e => setDeptFollowupEdits(prev => ({ ...prev, [cd.id]: e.target.value }))}
+                            />
+                          </label>
+                        )}
                       </div>
                     ) : (
-                      <span style={styles.deptStatus}>{cd.statuses?.name}</span>
+                      <span style={styles.deptStatus}>
+                        {cd.statuses?.name}
+                        {cd.followup_due_date && !cd.statuses?.is_closing && ` · follow-up ${formatDayOnly(cd.followup_due_date)}`}
+                      </span>
                     )}
                   </div>
                 ))

@@ -1,15 +1,15 @@
 // "Follow-up Due" cell for the Admin and Department dashboard case tables.
 //
-// cases.followup_due_date is a timestamptz saved as midnight UTC of the chosen day, so
-// formatting it with new Date(...) directly would show the day BEFORE in Eastern time.
-// Read only the YYYY-MM-DD part and build a local date from it (same as CaseDetail.jsx,
-// which uses .slice(0, 10) for the date input).
+// Follow-up dates are per department (case_departments.followup_due_date, a plain `date`).
+// Build a LOCAL date from the YYYY-MM-DD part: new Date('2026-12-14') would be midnight UTC,
+// which displays as the day before in Eastern time. `dept` (admin table only) names whose
+// date it is, since a case can carry several departments' dates.
 function localDueDate(dateStr) {
   const [y, m, d] = dateStr.slice(0, 10).split('-').map(Number)
   return new Date(y, m - 1, d)
 }
 
-function FollowupDueCell({ dateStr, isOpen }) {
+function FollowupDueCell({ dateStr, isOpen, dept = null }) {
   if (!dateStr) return <span style={{ color: '#9ca3af' }}>—</span>
 
   const due = localDueDate(dateStr)
@@ -29,7 +29,11 @@ function FollowupDueCell({ dateStr, isOpen }) {
   return (
     <span style={{ color, fontWeight: note ? '600' : '400', whiteSpace: 'nowrap' }}>
       {label}
-      {note && <span style={{ display: 'block', fontSize: '11px' }}>{note}</span>}
+      {(note || dept) && (
+        <span style={{ display: 'block', fontSize: '11px' }}>
+          {[note, dept].filter(Boolean).join(' · ')}
+        </span>
+      )}
     </span>
   )
 }

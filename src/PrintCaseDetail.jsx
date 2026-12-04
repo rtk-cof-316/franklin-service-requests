@@ -6,6 +6,13 @@ function formatDate(dateStr) {
   return new Date(dateStr).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
 }
 
+// Follow-up due dates are per department 'YYYY-MM-DD' calendar dates; build a local date so
+// they never print as the previous day in Eastern time.
+function formatDayOnly(dateStr) {
+  const [y, m, d] = dateStr.slice(0, 10).split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+}
+
 function formatDateTime(dateStr) {
   if (!dateStr) return '—'
   return new Date(dateStr).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
@@ -60,8 +67,9 @@ function PrintCaseDetail({ caseId, onClose }) {
         case_departments (
           id,
           department_id,
+          followup_due_date,
           departments ( name ),
-          statuses ( name )
+          statuses ( name, is_closing )
         )
       `)
       .eq('id', caseId)
@@ -196,7 +204,6 @@ function PrintCaseDetail({ caseId, onClose }) {
             <div>
               <div style={s.field}><span style={s.fieldLabel}>Date Submitted</span><span style={s.fieldValue}>{formatDate(caseData.date_submitted)}</span></div>
               <div style={s.field}><span style={s.fieldLabel}>Date Closed</span><span style={s.fieldValue}>{formatDate(caseData.closed_date)}</span></div>
-              <div style={s.field}><span style={s.fieldLabel}>Follow-up Date</span><span style={s.fieldValue}>{formatDate(caseData.followup_due_date)}</span></div>
               <div style={s.field}><span style={s.fieldLabel}>Policy Acknowledged</span><span style={s.fieldValue}>{caseData.policy_acknowledged ? 'Yes' : 'No (pre-policy)'}</span></div>
             </div>
           </div>
@@ -232,7 +239,10 @@ function PrintCaseDetail({ caseId, onClose }) {
             caseData.case_departments?.map((cd, i) => (
               <div key={i} style={s.deptRow}>
                 <span style={{ fontWeight: '600' }}>{cd.departments?.name}</span>
-                <span style={{ color: '#6b7280' }}>{cd.statuses?.name || '—'}</span>
+                <span style={{ color: '#6b7280' }}>
+                  {cd.statuses?.name || '—'}
+                  {cd.followup_due_date && !cd.statuses?.is_closing && ` · Follow-up due ${formatDayOnly(cd.followup_due_date)}`}
+                </span>
               </div>
             ))
           )}

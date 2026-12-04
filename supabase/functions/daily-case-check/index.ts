@@ -17,7 +17,9 @@ function latestDate(...dates: (string | null | undefined)[]): string {
 }
 
 // Departments like Fire/Code routinely give a violator 15/30/60+ days to correct an issue
-// before they're expected to comment again — that's cases.followup_due_date. Without this,
+// before they're expected to comment again — that's the department's own
+// case_departments.followup_due_date (per department since 2026-12-03, so one department's
+// date never pauses or un-pauses another department on the same case). Without this,
 // the silence reminders/escalations below fire during that legitimate waiting period, even
 // though the department isn't actually behind on anything. While that date hasn't passed
 // yet, skip both checks entirely for the case; once it passes, the normal silence check
@@ -26,7 +28,7 @@ function latestDate(...dates: (string | null | undefined)[]): string {
 // window, crossing the deadline can still escalate right away, which is the intended
 // "warnings aren't gone, just paused while a correction window is legitimately open" behavior.
 function inFollowupGracePeriod(cd: any): boolean {
-  const followupDueDate: string | null | undefined = cd.cases?.followup_due_date
+  const followupDueDate: string | null | undefined = cd.followup_due_date
   if (!followupDueDate) return false
   const today = new Date().toISOString().slice(0, 10)
   return followupDueDate.slice(0, 10) >= today
@@ -59,7 +61,7 @@ Deno.serve(async (req) => {
   const cmDepartmentId = cmDeptRows?.[0]?.id ?? null
 
   const cdRes = await fetch(
-    `${supabaseUrl}/rest/v1/case_departments?select=id,case_id,department_id,status_changed_at,created_at,escalated_at,departments(name),statuses(name,is_closing),cases(case_number,location,description,followup_due_date)`,
+    `${supabaseUrl}/rest/v1/case_departments?select=id,case_id,department_id,status_changed_at,created_at,escalated_at,followup_due_date,departments(name),statuses(name,is_closing),cases(case_number,location,description)`,
     { headers: authHeaders }
   )
   const caseDepts = await cdRes.json()
@@ -99,7 +101,7 @@ Deno.serve(async (req) => {
     // deadline itself as the reset point (unless there's genuinely more recent real
     // activity), so a passed follow-up date behaves like a fresh last-activity timestamp and
     // the normal 3-day/14-day cadence starts counting from there.
-    cd.effectiveActivityAt = latestDate(cd.lastActivityAt, cd.cases?.followup_due_date)
+    cd.effectiveActivityAt = latestDate(cd.lastActivityAt, cd.followup_due_date)
   }
 
   // ─── 3-Day Silence Reminders (grouped per department, one digest email) ───
