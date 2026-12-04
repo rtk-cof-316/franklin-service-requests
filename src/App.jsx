@@ -48,6 +48,7 @@ import { FEEDBACK_TAB_LABEL, FEEDBACK_INBOX_LABEL } from './feedbackConfig'
 import SystemFeedbackForm from './SystemFeedbackForm'
 import SystemFeedbackInbox from './SystemFeedbackInbox'
 import ChangePassword from './ChangePassword'
+import SystemUpdatePopup from './SystemUpdatePopup'
 
 function App() {
   const [page, setPage] = useState(() => {
@@ -335,6 +336,9 @@ function App() {
           {isSuperuser && navBtn('feedback-inbox', FEEDBACK_INBOX_LABEL)}
         </div>
       )}
+
+      {/* One-time "What's new" announcements (src/systemUpdates.js); not on print pages. */}
+      {showNav && session && userRole && <SystemUpdatePopup userId={session.user.id} userRole={userRole} />}
 
       {page === 'landing' && <Landing onNavigate={setPage} />}
       {page === 'jlc-report' && <JlcReportForm />}
