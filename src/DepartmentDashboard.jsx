@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import FollowupDueCell from './FollowupDueCell'
 import { loadDepartmentPerformance } from './departmentPerformance'
 
 const styles = {
@@ -749,6 +750,7 @@ function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint
                 <th style={styles.th}>Location / Subject</th>
                 <th style={styles.th}>Issue Type</th>
                 <th style={styles.th}>My Status</th>
+                <th style={styles.th}>Follow-up Due</th>
                 <th style={styles.th}></th>
               </tr>
             </thead>
@@ -779,6 +781,9 @@ function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint
                     <span style={getStatusStyle(c.dept_status)}>
                       {c.dept_status || '—'}
                     </span>
+                  </td>
+                  <td style={styles.td}>
+                    <FollowupDueCell dateStr={c.followup_due_date} isOpen={!c.dept_status_is_closing} />
                   </td>
                   <td style={styles.td}>
                     <button style={styles.viewBtn} onClick={() => onViewCase && onViewCase(c.id)}>

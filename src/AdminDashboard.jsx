@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import FollowupDueCell from './FollowupDueCell'
 
 const styles = {
   page: {
@@ -592,6 +593,7 @@ function AdminDashboard({ onViewCase, refreshKey, onPrintEscalatedReport }) {
                 <th style={styles.th}>Location / Subject</th>
                 <th style={styles.th}>Issue Type</th>
                 <th style={styles.th}>Status</th>
+                <th style={styles.th}>Follow-up Due</th>
                 <th style={styles.th}>Departments</th>
                 <th style={styles.th}></th>
               </tr>
@@ -608,6 +610,9 @@ function AdminDashboard({ onViewCase, refreshKey, onPrintEscalatedReport }) {
                   <td style={{ ...styles.td, maxWidth: '140px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.issue_types?.name || '—'}</td>
                   <td style={styles.td}>
                     <span style={getStatusStyle(c.statuses?.name)}>{c.statuses?.name || '—'}</span>
+                  </td>
+                  <td style={styles.td}>
+                    <FollowupDueCell dateStr={c.followup_due_date} isOpen={!c.statuses?.is_closing} />
                   </td>
                   <td style={styles.td}>
                     {c.case_departments?.length > 0

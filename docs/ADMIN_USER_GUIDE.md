@@ -98,7 +98,7 @@ Opening any case (via **View** from a dashboard) shows:
 
 ## 7. The Admin Dashboard
 
-This is your city-wide view of every case. At the top:
+This is your city-wide view of every case. The case table includes a **Follow-up Due** column (also on each department's **My Cases** table): the date shows in red when it's today or overdue and in amber when it's 1–3 days away, and in gray once the case is closed. At the top:
 
 - A **search box** ("Search cases...").
 - **All Cases / Open Cases / Closed Cases** — defaults to Open Cases.
