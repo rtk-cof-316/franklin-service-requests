@@ -37,7 +37,6 @@ function createColoredIcon(color) {
   })
 }
 
-const ROAD_ISSUE_TYPES = ['Pothole', 'Crack / Pavement', 'Drainage', 'Heave', 'Signage / Traffic', 'Plowing / Sanding']
 const FRANKLIN_CENTER = [43.4445, -71.6487]
 
 function getStatusStyle(name) {
@@ -83,13 +82,13 @@ function RoadWatch() {
         latitude,
         longitude,
         statuses ( name, is_closing ),
-        issue_types ( name )
+        issue_types ( name, is_road )
       `)
       .eq('is_91a', false)
       .order('date_submitted', { ascending: false })
 
     if (!error && data) {
-      const roadCases = data.filter(c => ROAD_ISSUE_TYPES.includes(c.issue_types?.name))
+      const roadCases = data.filter(c => c.issue_types?.is_road)
       setCases(roadCases)
     }
     setLoading(false)
@@ -129,7 +128,8 @@ function RoadWatch() {
     completed: closedCount,
   }
 
-  const typeCounts = ROAD_ISSUE_TYPES.map(type => ({
+  const roadTypeNames = [...new Set(cases.map(c => c.issue_types.name))].sort()
+  const typeCounts = roadTypeNames.map(type => ({
     type,
     count: cases.filter(c => c.issue_types?.name === type).length,
   })).filter(t => t.count > 0).sort((a, b) => b.count - a.count)
@@ -192,7 +192,7 @@ function RoadWatch() {
             onChange={e => setTypeFilter(e.target.value)}
           >
             <option value="all">All Issue Types</option>
-            {ROAD_ISSUE_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+            {roadTypeNames.map(t => <option key={t} value={t}>{t}</option>)}
           </select>
           <span style={{ fontSize: '13px', color: '#6b7280', marginLeft: 'auto' }}>
             Showing {filteredCases.length} of {cases.length} issues

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import CaseFiles from './CaseFiles'
+import { geocodeFranklinLocation } from './geocode'
 
 const SUPABASE_URL = 'https://sdibtkmmcegthmytmzvy.supabase.co'
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -457,6 +458,13 @@ function SubmitForm() {
       }
     }
 
+    // Road issues get a map pin. Look it up BEFORE saving and include it in the insert: the
+    // public may create a case but not update one, so adding it afterwards silently does
+    // nothing. Done ahead of the case number so the lookup doesn't widen that gap.
+    const mapPin = chosenIssueType?.is_road && formData.location
+      ? await geocodeFranklinLocation(formData.location)
+      : null
+
     // Generate case number
     const currentYear = new Date().getFullYear().toString().slice(-2)
     const { data: existingCases } = await supabase
@@ -497,6 +505,7 @@ function SubmitForm() {
         policy_acknowledged: true,
         created_at: new Date().toISOString(),
         status_changed_at: new Date().toISOString(),
+        ...mapPin,
       }])
       .select()
       .single()
@@ -505,28 +514,6 @@ function SubmitForm() {
       console.error('Error submitting case:', error)
       setLoading(false)
       return
-    }
-
-    // Auto-geocode road issue types
-    const roadIssueTypes = ['Pothole', 'Crack / Pavement', 'Drainage', 'Heave', 'Signage / Traffic', 'Plowing / Sanding']
-    const selectedIssueType = issueTypes.find(t => t.id === parseInt(formData.issue_type_id))
-    if (selectedIssueType && roadIssueTypes.includes(selectedIssueType.name) && formData.location && newCase) {
-      try {
-        const geoQuery = `${formData.location}, Franklin, NH 03235`
-        const geoRes = await fetch(
-          `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(geoQuery)}&limit=1&countrycodes=us`,
-          { headers: { 'User-Agent': 'CityOfFranklinNH-ServiceRequests/1.0' } }
-        )
-        const geoData = await geoRes.json()
-        if (geoData && geoData.length > 0) {
-          await supabase.from('cases').update({
-            latitude: parseFloat(geoData[0].lat),
-            longitude: parseFloat(geoData[0].lon),
-          }).eq('id', newCase.id)
-        }
-      } catch (geoError) {
-        console.error('Geocoding error:', geoError)
-      }
     }
 
     // Create 91-A details record if needed
@@ -539,6 +526,7 @@ function SubmitForm() {
     // case_departments/case_audit_log. Most issue types route to exactly one department
     // (default_department_id); a few also route to additional ones (additional_department_ids)
     // — each gets its own case_departments row and its own notification email.
+    const selectedIssueType = chosenIssueType
     if (newCase && selectedIssueType?.default_department_id) {
       const departmentIds = [selectedIssueType.default_department_id, ...(selectedIssueType.additional_department_ids || [])]
       for (const departmentId of departmentIds) {

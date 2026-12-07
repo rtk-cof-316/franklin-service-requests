@@ -177,7 +177,7 @@ const [savingArchive, setSavingArchive] = useState(false)
   async function loadCase() {
     const { data } = await supabase
       .from('cases')
-      .select(`*, statuses ( id, name ), issue_types ( id, name ), case_departments ( id, department_id, created_at, followup_due_date, departments ( name ), statuses ( id, name, is_closing ) )`)
+      .select(`*, statuses ( id, name ), issue_types ( id, name, is_road ), case_departments ( id, department_id, created_at, followup_due_date, departments ( name ), statuses ( id, name, is_closing ) )`)
       .eq('id', caseId)
       .single()
     if (data) {
@@ -1087,7 +1087,7 @@ async function handleArchiveCheckbox(field, value, label) {
                 <button style={saving ? styles.saveBtnDisabled : styles.saveBtn} onClick={handleSaveCase} disabled={saving}>
                   {saving ? 'Saving...' : 'Save Changes'}
                 </button>
-                {isAdmin && caseData.issue_types && ['Pothole', 'Crack / Pavement', 'Drainage', 'Heave', 'Signage / Traffic', 'Plowing / Sanding'].includes(caseData.issue_types.name) && (
+                {isAdmin && caseData.issue_types?.is_road && (
                   <button style={{ ...styles.printBtn, width: '100%', marginBottom: '8px', fontSize: '12px' }} onClick={handleGeocode}>
                     📍 {caseData.latitude ? 'Re-Geocode Location' : 'Geocode Location'}
                   </button>
