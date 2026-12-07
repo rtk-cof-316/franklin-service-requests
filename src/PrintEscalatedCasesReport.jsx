@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import { departmentResolver } from './departmentNames'
 
 function formatDate(dateStr) {
   if (!dateStr) return '—'
@@ -18,10 +19,6 @@ function daysSince(dateStr) {
 
 function latestDate(...dates) {
   return dates.filter(Boolean).sort().pop() || null
-}
-
-function escapeRegex(str) {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 const s = {
@@ -55,9 +52,12 @@ const s = {
 // pattern is anchored to one specific department and every status change writes both
 // fields together, the single latest matching entry always corresponds to the current
 // status — verified against real data before relying on this.
-function findStatusChangeAuditEntry(auditEntries, departmentName) {
-  const pattern = new RegExp(`^${escapeRegex(departmentName)} status (?:changed|updated) from ".*?" to "(.+?)"`)
-  const matches = auditEntries.filter(a => pattern.test(a.action))
+// departmentIdFor (departmentNames.js) also recognizes the department's former names.
+function findStatusChangeAuditEntry(auditEntries, departmentId, departmentIdFor) {
+  const matches = auditEntries.filter(a => {
+    const found = a.action.match(/^(.+?) status (?:changed|updated) from ".*?" to ".+?"/)
+    return found && departmentIdFor(found[1], a.created_at) === departmentId
+  })
   return matches.length > 0 ? matches[matches.length - 1] : null
 }
 
@@ -79,6 +79,12 @@ function PrintEscalatedCasesReport({ onClose }) {
       .not('escalated_at', 'is', null)
 
     const escalatedRows = caseDepts?.filter(cd => !cd.statuses?.is_closing) || []
+
+    const [{ data: departments }, { data: formerNames }] = await Promise.all([
+      supabase.from('departments').select('id, name'),
+      supabase.from('department_former_names').select('department_id, former_name, used_until'),
+    ])
+    const departmentIdFor = departmentResolver(departments || [], formerNames || [])
 
     let commentsByKey = {}
     let auditByCase = {}
@@ -113,8 +119,7 @@ function PrintEscalatedCasesReport({ onClose }) {
         if (lastCommentAt && lastMovementAt === lastCommentAt) {
           movement = { type: 'comment', by: lastCommentRow.created_by, text: lastCommentRow.comment }
         } else if (cd.status_changed_at && lastMovementAt === cd.status_changed_at) {
-          const deptName = cd.departments?.name
-          const auditEntry = findStatusChangeAuditEntry(auditByCase[cd.case_id] || [], deptName)
+          const auditEntry = findStatusChangeAuditEntry(auditByCase[cd.case_id] || [], cd.department_id, departmentIdFor)
           movement = { type: 'status', by: auditEntry?.performed_by || null, statusName: cd.statuses?.name }
         } else {
           movement = { type: 'none' }

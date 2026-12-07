@@ -8,6 +8,8 @@
 // department closed it -- with real, trustworthy timestamps. Going forward, every real
 // assignment/close still gets logged here the same way, so this stays accurate long-term.
 
+import { departmentResolver, type FormerName } from '../_shared/departmentNames.ts'
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -48,8 +50,9 @@ Deno.serve(async (req) => {
 
   const yearStart = `${new Date().getFullYear()}-01-01T00:00:00.000Z`
 
-  const [deptRes, statusRes, cwCaseRes, cdRes] = await Promise.all([
+  const [deptRes, formerRes, statusRes, cwCaseRes, cdRes] = await Promise.all([
     fetch(`${supabaseUrl}/rest/v1/departments?select=id,name`, { headers: authHeaders }),
+    fetch(`${supabaseUrl}/rest/v1/department_former_names?select=department_id,former_name,used_until`, { headers: authHeaders }),
     fetch(`${supabaseUrl}/rest/v1/statuses?select=name,is_closing`, { headers: authHeaders }),
     fetch(`${supabaseUrl}/rest/v1/cases?select=id&date_submitted=gte.${yearStart}`, { headers: { ...authHeaders, Prefer: 'count=exact' } }),
     fetch(
@@ -63,7 +66,8 @@ Deno.serve(async (req) => {
   const citywideCaseCount = parseInt(cwCaseRes.headers.get('content-range')?.split('/')[1] || '0')
   const rows: any[] = await cdRes.json()
 
-  const deptNameToId = new Map(departments.map(d => [d.name.toLowerCase(), d.id]))
+  const formerNames: FormerName[] = formerRes.ok ? await formerRes.json() : []
+  const departmentIdFor = departmentResolver(departments, formerNames)
   const closingStatusNames = new Set(statuses.filter(s => s.is_closing).map(s => s.name.toLowerCase()))
 
   const deptRows = rows.filter(r => r.department_id === departmentId)
@@ -102,7 +106,7 @@ Deno.serve(async (req) => {
 
     const assignedMatch = log.action.match(ASSIGNED_TO_RE) || log.action.match(AUTO_ASSIGNED_RE) || log.action.match(REFERRED_TO_RE)
     if (assignedMatch) {
-      const deptId = deptNameToId.get(assignedMatch[1].trim().toLowerCase())
+      const deptId = departmentIdFor(assignedMatch[1], log.created_at)
       if (deptId) {
         const k = key(deptId)
         if (!assignedAt.has(k)) assignedAt.set(k, log.created_at)
@@ -111,7 +115,7 @@ Deno.serve(async (req) => {
 
     const statusMatch = log.action.match(DEPT_STATUS_RE)
     if (statusMatch) {
-      const deptId = deptNameToId.get(statusMatch[1].trim().toLowerCase())
+      const deptId = departmentIdFor(statusMatch[1], log.created_at)
       const newStatusName = statusMatch[2].trim().toLowerCase()
       if (deptId && closingStatusNames.has(newStatusName)) {
         closedAt.set(key(deptId), log.created_at)
