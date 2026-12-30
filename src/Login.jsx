@@ -171,7 +171,13 @@ function Login({ onNavigate }) {
     setError(null)
     const { error } = await createResetClient().auth.resetPasswordForEmail(email.trim())
     setLoading(false)
-    if (error) { setError(error.message); return }
+    if (error) {
+      // A server-side failure (usually the email not sending) comes back with no readable message.
+      setError(error.status >= 500 || error.message === '{}'
+        ? 'We could not send the email just now. Please try again later, or email cmoffice@franklinnh.gov.'
+        : error.message)
+      return
+    }
     goTo('reset')
   }
 
