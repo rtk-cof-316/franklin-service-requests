@@ -4,6 +4,7 @@ import FollowupDueCell from './FollowupDueCell'
 import { loadDepartmentPerformance } from './departmentPerformance'
 import CaseArchive from './CaseArchive'
 import ArchiveTabs from './ArchiveTabs'
+import ExportCasesButton from './ExportCasesButton'
 import { fetchAllRows, isArchived } from './archive'
 
 const styles = {
@@ -708,7 +709,12 @@ function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint
         )}
       </div>
 
-      <ArchiveTabs tab={tab} onChange={setTab} currentLabel="My Cases" currentCount={currentCases.length} archiveCount={archivedCases.length} />
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', columnGap: '12px' }}>
+        <ArchiveTabs tab={tab} onChange={setTab} currentLabel="My Cases" currentCount={currentCases.length} archiveCount={archivedCases.length} />
+        <div style={{ marginBottom: '12px' }}>
+          <ExportCasesButton cases={cases} departmentName={departmentName} />
+        </div>
+      </div>
 
       {tab === 'archive' ? (
         <CaseArchive cases={archivedCases} loading={loading} onOpenCase={isAdminView ? onViewCase : undefined} />
