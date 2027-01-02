@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import FollowupDueCell from './FollowupDueCell'
 import { loadDepartmentPerformance } from './departmentPerformance'
+import CaseArchive from './CaseArchive'
+import ArchiveTabs from './ArchiveTabs'
+import { fetchAllRows, isArchived } from './archive'
 
 const styles = {
   page: {
@@ -383,6 +386,7 @@ function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint
   const [departmentName, setDepartmentName] = useState('')
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('open')
+  const [tab, setTab] = useState('current')
   const [search, setSearch] = useState('')
   const [selectedIds, setSelectedIds] = useState([])
   const [urgentCount, setUrgentCount] = useState(0)
@@ -404,7 +408,7 @@ function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint
 
   useEffect(() => {
     setSelectedIds([])
-  }, [statusFilter, search])
+  }, [statusFilter, search, tab])
 
   async function loadDepartmentName() {
     const { data } = await supabase.from('departments').select('name').eq('id', departmentId).single()
@@ -414,10 +418,11 @@ function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint
   async function loadCases() {
     setLoading(true)
 
-    const { data: caseDepts } = await supabase
+    const { data: caseDepts } = await fetchAllRows(() => supabase
       .from('case_departments')
       .select('case_id, created_at, status_changed_at, followup_due_date, statuses ( name, is_closing )')
       .eq('department_id', departmentId)
+      .order('id', { ascending: true }))
 
     if (!caseDepts || caseDepts.length === 0) {
       setCases([])
@@ -449,11 +454,12 @@ function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint
       deptStatusClosingMap[caseId] = Boolean(cd.statuses?.is_closing)
     }
 
-    const { data, error } = await supabase
+    const { data, error } = await fetchAllRows(() => supabase
       .from('cases')
-      .select(`id, case_number, date_submitted, location, description, is_91a, closed_date, issue_types ( name )`)
+      .select(`id, case_number, date_submitted, location, description, is_91a, closed_date, statuses ( name, is_closing ), issue_types ( name )`)
       .in('id', caseIds)
       .order('date_submitted', { ascending: false })
+      .order('id', { ascending: false }))
 
     if (!error) {
       const enriched = (data || []).map(c => ({
@@ -472,7 +478,7 @@ function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint
       // based on recency, not "has this ever happened at all" — a case a department touched
       // once, months ago, and hasn't touched since must still show up as needing attention.
       const openCaseIds = enriched
-        .filter(c => !c.dept_status_is_closing)
+        .filter(c => !c.dept_status_is_closing && !isArchived(c))
         .map(c => c.id)
 
       if (openCaseIds.length > 0) {
@@ -492,7 +498,7 @@ function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint
         }
 
         const urgentCases = enriched.filter(c => {
-          const isOpen = !c.dept_status_is_closing
+          const isOpen = !c.dept_status_is_closing && !isArchived(c)
           const cd = bestRowByCase[c.id]
           const lastActivityAt = latestDate(cd?.status_changed_at, lastCommentAtByCase[c.id], cd?.created_at, c.date_submitted)
           return isOpen && needsUpdate(lastActivityAt, c.followup_due_date)
@@ -529,7 +535,10 @@ function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint
     setSavingPassword(false)
   }
 
-  const filteredCases = cases.filter(c => {
+  const currentCases = cases.filter(c => !isArchived(c))
+  const archivedCases = cases.filter(isArchived)
+
+  const filteredCases = currentCases.filter(c => {
     const isOpen = !c.dept_status_is_closing
     if (statusFilter === 'open' && !isOpen) return false
     if (statusFilter === 'closed' && isOpen) return false
@@ -545,9 +554,9 @@ function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint
     return true
   })
 
-  const openCases = cases.filter(c => !c.dept_status_is_closing)
+  const openCases = currentCases.filter(c => !c.dept_status_is_closing)
 
-  const upcomingFollowups = cases.filter(c => {
+  const upcomingFollowups = currentCases.filter(c => {
     if (!c.followup_due_date) return false
     const days = daysUntil(c.followup_due_date)
     const isOpen = !c.dept_status_is_closing
@@ -699,6 +708,11 @@ function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint
         )}
       </div>
 
+      <ArchiveTabs tab={tab} onChange={setTab} currentLabel="My Cases" currentCount={currentCases.length} archiveCount={archivedCases.length} />
+
+      {tab === 'archive' ? (
+        <CaseArchive cases={archivedCases} loading={loading} onOpenCase={isAdminView ? onViewCase : undefined} />
+      ) : (
       <div style={styles.tableCard}>
         <div style={styles.tableHeader}>
           <div>
@@ -720,8 +734,8 @@ function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint
             <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} style={styles.filterSelect}>
               <option value="open">Open Cases</option>
               <option value="urgent">⚠️ Needs Update ({urgentCount})</option>
-              <option value="closed">Closed Cases</option>
-              <option value="all">All Cases</option>
+              <option value="closed">Recently Closed</option>
+              <option value="all">All Current Cases</option>
             </select>
           </div>
         </div>
@@ -803,6 +817,7 @@ function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint
           </table>
         )}
       </div>
+      )}
 
       {/* Password change */}
       {!isAdminView && (

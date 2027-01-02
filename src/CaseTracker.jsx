@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react'
 import { supabase } from './supabaseClient'
 import CaseFiles from './CaseFiles'
+import CaseArchive from './CaseArchive'
+import ArchiveTabs from './ArchiveTabs'
+import { ARCHIVE_AFTER_DAYS, fetchAllRows, isArchived } from './archive'
 
 const styles = {
   page: {
@@ -233,6 +236,7 @@ function CaseTracker() {
   const [allCasesLoading, setAllCasesLoading] = useState(true)
   const [tableSearch, setTableSearch] = useState('')
   const [tableStatusFilter, setTableStatusFilter] = useState('all')
+  const [tab, setTab] = useState('current')
 
   // Case detail modal
   const [modalOpen, setModalOpen] = useState(false)
@@ -242,27 +246,27 @@ function CaseTracker() {
   const [modalLoading, setModalLoading] = useState(false)
 
   useEffect(() => {
+    async function loadAllCases() {
+      const { data } = await fetchAllRows(() => supabase
+        .from('cases')
+        .select(`
+          id,
+          case_number,
+          date_submitted,
+          location,
+          description,
+          is_91a,
+          closed_date,
+          statuses ( name, is_closing ),
+          issue_types ( name )
+        `)
+        .order('date_submitted', { ascending: false })
+        .order('id', { ascending: false }))
+      setAllCases(data || [])
+      setAllCasesLoading(false)
+    }
     loadAllCases()
   }, [])
-
-  async function loadAllCases() {
-    setAllCasesLoading(true)
-    const { data } = await supabase
-      .from('cases')
-      .select(`
-        id,
-        case_number,
-        date_submitted,
-        location,
-        description,
-        is_91a,
-        statuses ( name, is_closing ),
-        issue_types ( name )
-      `)
-      .order('date_submitted', { ascending: false })
-    setAllCases(data || [])
-    setAllCasesLoading(false)
-  }
 
   async function openCaseModal(caseId) {
     setModalOpen(true)
@@ -302,7 +306,10 @@ function CaseTracker() {
     setModalOpen(false)
   }
 
-  const filteredCases = allCases.filter(c => {
+  const currentCases = allCases.filter(c => !isArchived(c))
+  const archivedCases = allCases.filter(isArchived)
+
+  const filteredCases = currentCases.filter(c => {
     const isOpen = !c.statuses?.is_closing
     if (tableStatusFilter === 'open' && !isOpen) return false
     if (tableStatusFilter === 'closed' && isOpen) return false
@@ -329,7 +336,7 @@ function CaseTracker() {
         </div>
         <div style={styles.body}>
           <p style={styles.hint}>
-            Browse all submitted service requests below. 💡 Click any case number to view its full details, including status updates and activity.
+            Browse open and recently closed service requests below. 💡 Click any case number to view its full details, including status updates and activity. Requests closed more than {ARCHIVE_AFTER_DAYS} days ago are listed in the Archive tab.
           </p>
         </div>
       </div>
@@ -446,14 +453,19 @@ function CaseTracker() {
 
       {/* All Cases Table */}
       <div style={{ maxWidth: '1100px', margin: '32px auto 0 auto' }}>
+        <ArchiveTabs tab={tab} onChange={setTab} currentLabel="Service Requests" currentCount={currentCases.length} archiveCount={archivedCases.length} />
+
+        {tab === 'archive' ? (
+          <CaseArchive cases={archivedCases} loading={allCasesLoading} initialSearch={tableSearch} />
+        ) : (
         <div style={{ backgroundColor: '#ffffff', borderRadius: '8px', boxShadow: '0 2px 12px rgba(0,0,0,0.1)', overflow: 'hidden' }}>
 
           {/* Table header */}
           <div style={{ backgroundColor: '#1a56a0', padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
             <div>
-              <h2 style={{ fontSize: '18px', fontWeight: '700', color: '#e8eef6', margin: '0 0 2px 0' }}>📋 All Service Requests</h2>
+              <h2 style={{ fontSize: '18px', fontWeight: '700', color: '#e8eef6', margin: '0 0 2px 0' }}>📋 Open &amp; Recently Closed Requests</h2>
               <p style={{ fontSize: '13px', color: '#93afd4', margin: 0 }}>
-                {allCasesLoading ? 'Loading...' : `${filteredCases.length} of ${allCases.length} cases · newest first`}
+                {allCasesLoading ? 'Loading...' : `${filteredCases.length} of ${currentCases.length} cases · newest first`}
               </p>
             </div>
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
@@ -488,7 +500,7 @@ function CaseTracker() {
               >
                 <option value="all">All Statuses</option>
                 <option value="open">Open Only</option>
-                <option value="closed">Closed Only</option>
+                <option value="closed">Recently Closed</option>
               </select>
             </div>
           </div>
@@ -496,7 +508,10 @@ function CaseTracker() {
           {allCasesLoading ? (
             <div style={{ padding: '40px', textAlign: 'center', color: '#6b7280', fontSize: '14px' }}>Loading cases...</div>
           ) : filteredCases.length === 0 ? (
-            <div style={{ padding: '40px', textAlign: 'center', color: '#6b7280', fontSize: '14px', fontStyle: 'italic' }}>No cases found.</div>
+            <div style={{ padding: '40px', textAlign: 'center', color: '#6b7280', fontSize: '14px', fontStyle: 'italic' }}>
+              No cases found. Closed more than {ARCHIVE_AFTER_DAYS} days ago?{' '}
+              <button type="button" onClick={() => setTab('archive')} style={styles.caseNumberLink}>Search the Archive</button>
+            </div>
           ) : (
             <div style={{ overflowX: 'auto' }}>
               {/* Sticky column headers */}
@@ -580,9 +595,10 @@ function CaseTracker() {
           )}
 
           <div style={{ padding: '10px 20px', backgroundColor: '#f9fafb', borderTop: '1px solid #e5e7eb', fontSize: '11px', color: '#9ca3af' }}>
-            Showing {filteredCases.length} of {allCases.length} cases · Data updated in real time · City of Franklin, NH
+            Showing {filteredCases.length} of {currentCases.length} cases · Data updated in real time · City of Franklin, NH
           </div>
         </div>
+        )}
       </div>
 
     </div>
