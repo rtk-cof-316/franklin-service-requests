@@ -9,6 +9,7 @@ import CaseDetail from './CaseDetail'
 import DepartmentDashboard from './DepartmentDashboard'
 import PrintWorkOrder from './PrintWorkOrder'
 import PrintCaseDetail from './PrintCaseDetail'
+import PrintInvoice from './PrintInvoice'
 import PrintEscalatedCasesReport from './PrintEscalatedCasesReport'
 import PrintMultipleWorkOrders from './PrintMultipleWorkOrders'
 import RoadWatch from './RoadWatch'
@@ -185,6 +186,11 @@ function App() {
     setPage('print-case-detail')
   }
 
+  function handlePrintInvoice(caseId) {
+    setViewingCaseId(caseId)
+    setPage('print-invoice')
+  }
+
   function handleBulkPrint(ids) {
     setBulkPrintIds(ids)
     setPage('print-bulk-work-orders')
@@ -263,7 +269,7 @@ function App() {
 
   const isCarAdmin = CAR_MODULE_ENABLED && !!carAdminRole(session?.user?.email)
 
-  const showNav = !['print-work-order', 'print-case-detail', 'print-bulk-work-orders', 'print-public-input-analysis', 'print-mou-agreement', 'print-car-agenda', 'print-car-packet', 'print-car-submission', 'print-escalated-report', 'print-jlc', 'jlc-report'].includes(page)
+  const showNav = !['print-work-order', 'print-case-detail', 'print-invoice', 'print-bulk-work-orders', 'print-public-input-analysis', 'print-mou-agreement', 'print-car-agenda', 'print-car-packet', 'print-car-submission', 'print-escalated-report', 'print-jlc', 'jlc-report'].includes(page)
 
   const navBtn = (target, label) => (
     <button
@@ -272,8 +278,8 @@ function App() {
         background: 'none',
         border: 'none',
         color: (page === target ||
-          (target === 'admin' && ['case-detail', 'print-work-order', 'print-case-detail'].includes(page) && previousPage === 'admin') ||
-          (target === 'admin-department-view' && ['case-detail', 'print-work-order', 'print-case-detail'].includes(page) && previousPage === 'admin-department-view') ||
+          (target === 'admin' && ['case-detail', 'print-work-order', 'print-case-detail', 'print-invoice'].includes(page) && previousPage === 'admin') ||
+          (target === 'admin-department-view' && ['case-detail', 'print-work-order', 'print-case-detail', 'print-invoice'].includes(page) && previousPage === 'admin-department-view') ||
           (target === 'department' && ['case-detail', 'print-work-order'].includes(page) && previousPage === 'department') ||
           (target === 'jlc-repairs' && ['jlc-detail', 'jlc-facilities'].includes(page)) ||
           (target === 'public-input' && ['public-input-detail', 'public-input-submit'].includes(page))
@@ -475,6 +481,7 @@ function App() {
           userDepartmentId={userDepartmentId}
           onPrintWorkOrder={handlePrintWorkOrder}
           onPrintCaseDetail={handlePrintCaseDetail}
+          onPrintInvoice={handlePrintInvoice}
         />
       )}
       {page === 'print-work-order' && session && viewingCaseId && (
@@ -482,6 +489,9 @@ function App() {
       )}
       {page === 'print-case-detail' && session && viewingCaseId && (
         <PrintCaseDetail caseId={viewingCaseId} onClose={() => setPage('case-detail')} />
+      )}
+      {page === 'print-invoice' && session && viewingCaseId && (
+        <PrintInvoice caseId={viewingCaseId} onClose={() => setPage('case-detail')} />
       )}
       {page === 'print-bulk-work-orders' && session && bulkPrintIds.length > 0 && (
         <PrintMultipleWorkOrders caseIds={bulkPrintIds} onClose={() => setPage('department')} />

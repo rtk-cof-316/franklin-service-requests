@@ -24,11 +24,6 @@ function formatMoney(n) {
   return `$${parseFloat(n).toFixed(2)}`
 }
 
-function formatHours(n) {
-  if (!n) return '—'
-  return `${parseFloat(n).toFixed(1)} hrs`
-}
-
 const SUPABASE_URL = 'https://sdibtkmmcegthmytmzvy.supabase.co'
 
 function PrintCaseDetail({ caseId, onClose }) {
@@ -39,7 +34,6 @@ function PrintCaseDetail({ caseId, onClose }) {
   const [comments, setComments] = useState([])
   const [auditLog, setAuditLog] = useState([])
   const [files, setFiles] = useState([])
-  const [timeLog, setTimeLog] = useState([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -80,8 +74,6 @@ function PrintCaseDetail({ caseId, onClose }) {
       if (data.is_91a) {
         const { data: rtk } = await supabase.from('details_91a').select('*').eq('case_id', caseId).single()
         setRtkData(rtk || null)
-        const { data: tl } = await supabase.from('case_time_log').select('*').eq('case_id', caseId).order('created_at', { ascending: true })
-        setTimeLog(tl || [])
       }
     }
   }
@@ -121,9 +113,6 @@ function PrintCaseDetail({ caseId, onClose }) {
       </div>
     )
   }
-
-  const totalTimeMinutes = timeLog.reduce((sum, e) => sum + e.minutes, 0)
-  const totalTimeCost = timeLog.reduce((sum, e) => sum + parseFloat(e.cost || 0), 0)
 
   const s = {
     page: { fontFamily: 'Arial, sans-serif', fontSize: '12px', color: '#111827', maxWidth: '800px', margin: '0 auto', padding: '0' },
@@ -256,14 +245,13 @@ function PrintCaseDetail({ caseId, onClose }) {
                 <div>
                   <div style={s.field}><span style={s.fieldLabel}>Acknowledged Date</span><span style={s.fieldValue}>{formatDate(rtkData.acknowledged_date)}</span></div>
                   <div style={s.field}><span style={s.fieldLabel}>Request Topic</span><span style={s.fieldValue}>{rtkData.request_topic || '—'}</span></div>
-                  <div style={s.field}><span style={s.fieldLabel}>Number of Records</span><span style={s.fieldValue}>{rtkData.number_of_records ?? '—'}</span></div>
-                  <div style={s.field}><span style={s.fieldLabel}>Hours Worked</span><span style={s.fieldValue}>{formatHours(rtkData.hours_worked)}</span></div>
-                  <div style={s.field}><span style={s.fieldLabel}>Hours (Final)</span><span style={s.fieldValue}>{formatHours(rtkData.hours_worked_closed)}</span></div>
+                  {rtkData.number_of_records != null && <div style={s.field}><span style={s.fieldLabel}>Number of Records</span><span style={s.fieldValue}>{rtkData.number_of_records}</span></div>}
+                  {rtkData.print_pages != null && <div style={s.field}><span style={s.fieldLabel}>Printed Pages</span><span style={s.fieldValue}>{rtkData.print_pages}</span></div>}
+                  {rtkData.usb_drives != null && <div style={s.field}><span style={s.fieldLabel}>City USB Drives</span><span style={s.fieldValue}>{rtkData.usb_drives}</span></div>}
                 </div>
                 <div>
                   <div style={s.field}><span style={s.fieldLabel}>Fees Assessed</span><span style={s.fieldValue}>{formatMoney(rtkData.fees_assessed)}</span></div>
                   <div style={s.field}><span style={s.fieldLabel}>Fees Collected</span><span style={s.fieldValue}>{formatMoney(rtkData.fees_collected)}</span></div>
-                  <div style={s.field}><span style={s.fieldLabel}>Tax Dollars Spent</span><span style={s.fieldValue}>{formatMoney(rtkData.tax_dollar_spent)}</span></div>
                   <div style={s.field}><span style={s.fieldLabel}>Delivery Method</span><span style={s.fieldValue}>{rtkData.delivery_method || '—'}</span></div>
                   <div style={s.field}><span style={s.fieldLabel}>Date Records Ready</span><span style={s.fieldValue}>{formatDate(rtkData.date_records_ready)}</span></div>
                   <div style={s.field}><span style={s.fieldLabel}>Requestor Notified</span><span style={s.fieldValue}>{formatDate(rtkData.date_requestor_notified)}</span></div>
@@ -272,40 +260,6 @@ function PrintCaseDetail({ caseId, onClose }) {
                 </div>
               </div>
 
-              {/* Time Log */}
-              {timeLog.length > 0 && (
-                <>
-                  <div style={{ fontSize: '12px', fontWeight: '700', color: '#374151', marginTop: '12px', marginBottom: '6px' }}>Time Log</div>
-                  <table style={s.table}>
-                    <thead>
-                      <tr>
-                        <th style={s.th}>Date</th>
-                        <th style={s.th}>Staff</th>
-                        <th style={s.th}>Minutes</th>
-                        <th style={s.th}>Rate</th>
-                        <th style={s.th}>Cost</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {timeLog.map(entry => (
-                        <tr key={entry.id}>
-                          <td style={s.td}>{formatDateTime(entry.created_at)}</td>
-                          <td style={s.td}>{entry.initials}</td>
-                          <td style={s.td}>{entry.minutes}m</td>
-                          <td style={s.td}>${parseFloat(entry.hourly_rate).toFixed(2)}/hr</td>
-                          <td style={s.td}>${parseFloat(entry.cost).toFixed(2)}</td>
-                        </tr>
-                      ))}
-                      <tr style={{ backgroundColor: '#eff6ff' }}>
-                        <td colSpan={2} style={{ ...s.td, fontWeight: '700' }}>Total</td>
-                        <td style={{ ...s.td, fontWeight: '700' }}>{totalTimeMinutes}m ({(totalTimeMinutes / 60).toFixed(1)}h)</td>
-                        <td style={s.td}></td>
-                        <td style={{ ...s.td, fontWeight: '700' }}>${totalTimeCost.toFixed(2)}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </>
-              )}
             </>
           )}
 

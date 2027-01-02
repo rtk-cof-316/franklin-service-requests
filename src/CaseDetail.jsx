@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import { invoiceTotal } from './invoice'
 import { REFERRED_STATUS, MORE_INFO_STATUS, OUTCOME_STATUSES, isFinishedWork, finalStatusName, statusesForDepartment, isCityEmail } from './statusRules'
 import CaseFiles from './CaseFiles'
 
@@ -110,7 +111,7 @@ function InfoRequestBox({ value, onChange, hasEmail }) {
   )
 }
 
-function CaseDetail({ caseId, onBack, userEmail, userRole, userDepartmentId, onPrintWorkOrder, onPrintCaseDetail }) {
+function CaseDetail({ caseId, onBack, userEmail, userRole, userDepartmentId, onPrintWorkOrder, onPrintCaseDetail, onPrintInvoice }) {
   const [caseData, setCaseData] = useState(null)
   const [allStatuses, setAllStatuses] = useState([])
   const [issueTypes, setIssueTypes] = useState([])
@@ -161,8 +162,7 @@ function CaseDetail({ caseId, onBack, userEmail, userRole, userDepartmentId, onP
 
   const [rtkData, setRtkData] = useState(null)
   const [rtkFields, setRtkFields] = useState({
-    acknowledged_date: '', request_topic: '', number_of_records: '', hours_worked: '',
-    hours_worked_closed: '', fees_assessed: '', fees_collected: '', tax_dollar_spent: '',
+    acknowledged_date: '', request_topic: '', print_pages: '', usb_drives: '', fees_collected: '',
     date_records_ready: '', date_requestor_notified: '', appointment_datetime: '',
     delivery_method: '', mailed: false, tracking_number: '', hold_for_pickup: false,
   })
@@ -175,21 +175,13 @@ const [archiveInitialExport, setArchiveInitialExport] = useState(false)
 const [archiveClosedExport, setArchiveClosedExport] = useState(false)
 const [savingArchive, setSavingArchive] = useState(false)
 
-  // Time log state
-  const [timeLog, setTimeLog] = useState([])
-  const [timeMinutes, setTimeMinutes] = useState('')
-  const [timeInitials, setTimeInitials] = useState('')
-  const [timeRate, setTimeRate] = useState('')
-  const [savingTimeLog, setSavingTimeLog] = useState(false)
-  const [timeLogSuccess, setTimeLogSuccess] = useState(false)
-
   const isAdmin = userRole === 'admin'
 
   useEffect(() => { loadAll() }, [caseId])
 
   async function loadAll() {
     setLoading(true)
-    await Promise.all([loadCase(), loadStatusChoices(), loadStatuses(), loadIssueTypes(), loadDepartments(), loadRequestTopics(), loadNotes(), loadComments(), loadAuditLog(), loadTimeLog()])
+    await Promise.all([loadCase(), loadStatusChoices(), loadStatuses(), loadIssueTypes(), loadDepartments(), loadRequestTopics(), loadNotes(), loadComments(), loadAuditLog()])
     setLoading(false)
   }
 
@@ -245,12 +237,9 @@ const [savingArchive, setSavingArchive] = useState(false)
       setRtkFields({
         acknowledged_date: data.acknowledged_date ? data.acknowledged_date.slice(0, 10) : '',
         request_topic: data.request_topic || '',
-        number_of_records: data.number_of_records != null ? data.number_of_records.toString() : '',
-        hours_worked: data.hours_worked != null ? data.hours_worked.toString() : '',
-        hours_worked_closed: data.hours_worked_closed != null ? data.hours_worked_closed.toString() : '',
-        fees_assessed: data.fees_assessed != null ? data.fees_assessed.toString() : '',
+        print_pages: data.print_pages != null ? data.print_pages.toString() : '',
+        usb_drives: data.usb_drives != null ? data.usb_drives.toString() : '',
         fees_collected: data.fees_collected != null ? data.fees_collected.toString() : '',
-        tax_dollar_spent: data.tax_dollar_spent != null ? data.tax_dollar_spent.toString() : '',
         date_records_ready: data.date_records_ready ? data.date_records_ready.slice(0, 10) : '',
         date_requestor_notified: data.date_requestor_notified ? data.date_requestor_notified.slice(0, 10) : '',
         appointment_datetime: data.appointment_datetime ? data.appointment_datetime.slice(0, 16) : '',
@@ -302,11 +291,6 @@ const [savingArchive, setSavingArchive] = useState(false)
   async function loadAuditLog() {
     const { data } = await supabase.from('case_audit_log').select('*').eq('case_id', caseId).order('created_at', { ascending: false })
     setAuditLog(data || [])
-  }
-
-  async function loadTimeLog() {
-    const { data } = await supabase.from('case_time_log').select('*').eq('case_id', caseId).order('created_at', { ascending: true })
-    setTimeLog(data || [])
   }
 
   const adminStatuses = allStatuses
@@ -536,18 +520,28 @@ const [savingArchive, setSavingArchive] = useState(false)
     setTimeout(() => setDeptSaveSuccess(false), 3000)
   }
 
+  // The amount owed comes from the page and USB counts. A case that was never itemized keeps
+  // the total typed in before invoices existed.
+  const toCount = value => value === '' ? null : Math.max(0, parseInt(value, 10) || 0)
+  const printPages = toCount(rtkFields.print_pages)
+  const usbDrives = toCount(rtkFields.usb_drives)
+  const wasItemized = rtkData?.print_pages != null || rtkData?.usb_drives != null
+  const feesAssessed = printPages !== null || usbDrives !== null
+    ? invoiceTotal({ print_pages: printPages, usb_drives: usbDrives })
+    : wasItemized ? null : rtkData?.fees_assessed ?? null
+  const chargesUnsaved = printPages !== (rtkData?.print_pages ?? null) || usbDrives !== (rtkData?.usb_drives ?? null)
+  const canInvoice = wasItemized && invoiceTotal(rtkData) > 0
+
   async function handleSaveRtk() {
     setSavingRtk(true)
     setRtkSuccess(false)
     const { error } = await supabase.from('details_91a').update({
       acknowledged_date: rtkFields.acknowledged_date || null,
       request_topic: rtkFields.request_topic || null,
-      number_of_records: rtkFields.number_of_records !== '' ? parseInt(rtkFields.number_of_records) : null,
-      hours_worked: rtkFields.hours_worked !== '' ? parseFloat(rtkFields.hours_worked) : null,
-      hours_worked_closed: rtkFields.hours_worked_closed !== '' ? parseFloat(rtkFields.hours_worked_closed) : null,
-      fees_assessed: rtkFields.fees_assessed !== '' ? parseFloat(rtkFields.fees_assessed) : null,
+      print_pages: printPages,
+      usb_drives: usbDrives,
+      fees_assessed: feesAssessed,
       fees_collected: rtkFields.fees_collected !== '' ? parseFloat(rtkFields.fees_collected) : null,
-      tax_dollar_spent: rtkFields.tax_dollar_spent !== '' ? parseFloat(rtkFields.tax_dollar_spent) : null,
       date_records_ready: rtkFields.date_records_ready || null,
       date_requestor_notified: rtkFields.date_requestor_notified || null,
       appointment_datetime: rtkFields.appointment_datetime || null,
@@ -561,12 +555,10 @@ const [savingArchive, setSavingArchive] = useState(false)
       const changes = []
       if (rtkFields.acknowledged_date !== (rtkData?.acknowledged_date?.slice(0, 10) || '')) changes.push('Acknowledged date updated')
       if (rtkFields.request_topic !== (rtkData?.request_topic || '')) changes.push(`Request topic set to "${rtkFields.request_topic}"`)
-      if (rtkFields.number_of_records !== (rtkData?.number_of_records != null ? rtkData.number_of_records.toString() : '')) changes.push('Number of records updated')
-      if (rtkFields.hours_worked !== (rtkData?.hours_worked != null ? rtkData.hours_worked.toString() : '')) changes.push('Hours worked updated')
-      if (rtkFields.hours_worked_closed !== (rtkData?.hours_worked_closed != null ? rtkData.hours_worked_closed.toString() : '')) changes.push('Hours worked (final) updated')
-      if (rtkFields.fees_assessed !== (rtkData?.fees_assessed != null ? rtkData.fees_assessed.toString() : '')) changes.push('Fees assessed updated')
+      if (printPages !== (rtkData?.print_pages ?? null)) changes.push(`Printed pages set to ${printPages ?? 'blank'}`)
+      if (usbDrives !== (rtkData?.usb_drives ?? null)) changes.push(`City USB drives set to ${usbDrives ?? 'blank'}`)
+      if (Number(feesAssessed ?? 0) !== Number(rtkData?.fees_assessed ?? 0)) changes.push(`Fees assessed set to $${Number(feesAssessed ?? 0).toFixed(2)}`)
       if (rtkFields.fees_collected !== (rtkData?.fees_collected != null ? rtkData.fees_collected.toString() : '')) changes.push('Fees collected updated')
-      if (rtkFields.tax_dollar_spent !== (rtkData?.tax_dollar_spent != null ? rtkData.tax_dollar_spent.toString() : '')) changes.push('Tax dollars spent updated')
       if (rtkFields.delivery_method !== (rtkData?.delivery_method || '')) changes.push(`Delivery method set to "${rtkFields.delivery_method}"`)
       if (rtkFields.tracking_number !== (rtkData?.tracking_number || '')) changes.push('Tracking number updated')
       if (rtkFields.date_records_ready !== (rtkData?.date_records_ready?.slice(0, 10) || '')) changes.push('Date records ready updated')
@@ -706,38 +698,6 @@ async function handleArchiveCheckbox(field, value, label) {
     } catch (e) { alert('Geocoding failed. Please try again.') }
   }
 
-  async function handleAddTimeLog() {
-    if (!timeMinutes || !timeInitials || !timeRate) return
-    setSavingTimeLog(true)
-    setTimeLogSuccess(false)
-    const mins = parseInt(timeMinutes)
-    const rate = parseFloat(timeRate)
-    const cost = parseFloat(((mins / 60) * rate).toFixed(2))
-    await supabase.from('case_time_log').insert([{
-      case_id: caseId,
-      minutes: mins,
-      initials: timeInitials.trim().toUpperCase(),
-      hourly_rate: rate,
-      cost,
-      logged_by: userEmail,
-      created_at: new Date().toISOString(),
-    }])
-    // Recalculate total tax_dollar_spent from all entries
-    const { data: allEntries } = await supabase.from('case_time_log').select('cost').eq('case_id', caseId)
-    const totalCost = allEntries ? allEntries.reduce((sum, e) => sum + parseFloat(e.cost), 0) : cost
-    await supabase.from('details_91a').update({ tax_dollar_spent: parseFloat(totalCost.toFixed(2)) }).eq('case_id', caseId)
-    await logAudit(caseId, `Time logged on this case (${mins} min, ${timeInitials.toUpperCase()})`, userEmail)
-    setTimeMinutes('')
-    setTimeInitials('')
-    setTimeRate('')
-    setTimeLogSuccess(true)
-    await loadTimeLog()
-    await loadRtkData()
-    await loadAuditLog()
-    setSavingTimeLog(false)
-    setTimeout(() => setTimeLogSuccess(false), 3000)
-  }
-
   if (loading) return <div style={styles.loading}>Loading case...</div>
   if (!caseData) return <div style={styles.loading}>Case not found.</div>
 
@@ -753,8 +713,6 @@ async function handleArchiveCheckbox(field, value, label) {
   const availableDepts = activeDepartments.filter(d => !assignedDeptNames.includes(d.name))
   const referableDepts = (excludeDeptName) => activeDepartments.filter(d => d.name !== excludeDeptName)
   const showAppointment = APPOINTMENT_METHODS.includes(rtkFields.delivery_method)
-  const totalTimeMinutes = timeLog.reduce((sum, e) => sum + e.minutes, 0)
-  const totalTimeCost = timeLog.reduce((sum, e) => sum + parseFloat(e.cost), 0)
 
   return (
     <div style={styles.page}>
@@ -834,36 +792,28 @@ async function handleArchiveCheckbox(field, value, label) {
                     </select>
                   </div>
                 </div>
-                <div style={styles.sectionDivider}>Records &amp; Hours</div>
+                <div style={styles.sectionDivider}>Copies &amp; Fees</div>
                 <div style={styles.twoCol}>
                   <div>
-                    <div style={styles.fieldLabel}>Number of Records</div>
-                    <input type="number" style={styles.input} placeholder="0" value={rtkFields.number_of_records} onChange={e => setRtkFields(prev => ({ ...prev, number_of_records: e.target.value }))} />
+                    <div style={styles.fieldLabel}>Printed Pages (B&amp;W)</div>
+                    <div style={styles.inputHint}>$1.00 first page, $0.25 each after</div>
+                    <input type="number" min="0" step="1" style={styles.input} placeholder="0" value={rtkFields.print_pages} onChange={e => setRtkFields(prev => ({ ...prev, print_pages: e.target.value }))} />
                   </div>
                   <div>
-                    <div style={styles.fieldLabel}>Hours Worked (Running)</div>
-                    <input type="number" step="0.5" style={styles.input} placeholder="0.0" value={rtkFields.hours_worked} onChange={e => setRtkFields(prev => ({ ...prev, hours_worked: e.target.value }))} />
+                    <div style={styles.fieldLabel}>City USB Drives</div>
+                    <div style={styles.inputHint}>$10.00 each. Requestor's new USB: free</div>
+                    <input type="number" min="0" step="1" style={styles.input} placeholder="0" value={rtkFields.usb_drives} onChange={e => setRtkFields(prev => ({ ...prev, usb_drives: e.target.value }))} />
                   </div>
                 </div>
-                <div style={{ maxWidth: '50%', paddingRight: '5px' }}>
-                  <div style={styles.fieldLabel}>Hours Worked (Final at Close)</div>
-                  <input type="number" step="0.5" style={styles.input} placeholder="0.0" value={rtkFields.hours_worked_closed} onChange={e => setRtkFields(prev => ({ ...prev, hours_worked_closed: e.target.value }))} />
-                </div>
-                <div style={styles.sectionDivider}>Fees</div>
                 <div style={styles.twoCol}>
                   <div>
                     <div style={styles.fieldLabel}>Fees Assessed ($)</div>
-                    <input type="number" step="0.01" style={styles.input} placeholder="0.00" value={rtkFields.fees_assessed} onChange={e => setRtkFields(prev => ({ ...prev, fees_assessed: e.target.value }))} />
+                    <input type="text" style={{ ...styles.input, backgroundColor: '#f9fafb', color: '#6b7280' }} placeholder="0.00" value={feesAssessed != null ? Number(feesAssessed).toFixed(2) : ''} readOnly />
                   </div>
                   <div>
                     <div style={styles.fieldLabel}>Fees Collected ($)</div>
                     <input type="number" step="0.01" style={styles.input} placeholder="0.00" value={rtkFields.fees_collected} onChange={e => setRtkFields(prev => ({ ...prev, fees_collected: e.target.value }))} />
                   </div>
-                </div>
-                <div style={{ maxWidth: '50%', paddingRight: '5px' }}>
-                  <div style={styles.fieldLabel}>Tax Dollars Spent ($)</div>
-                  <div style={styles.inputHint}>Auto-updated from time log entries below</div>
-                  <input type="number" step="0.01" style={{ ...styles.input, backgroundColor: '#f9fafb', color: '#6b7280' }} placeholder="0.00" value={rtkFields.tax_dollar_spent} readOnly />
                 </div>
                 <div style={styles.sectionDivider}>Fulfillment</div>
                 <div style={styles.twoCol}>
@@ -896,82 +846,17 @@ async function handleArchiveCheckbox(field, value, label) {
                 <button style={savingRtk ? styles.saveBtnDisabled : styles.saveBtn} onClick={handleSaveRtk} disabled={savingRtk}>
                   {savingRtk ? 'Saving...' : 'Save 91-A Details'}
                 </button>
-              </div>
-            </div>
-          )}
-
-          {/* 91-A Time Log — admin only */}
-          {caseData.is_91a && isAdmin && (
-            <div style={styles.card}>
-              <div style={{ ...styles.cardHeader, ...styles.rtkHeader }}>
-                <span style={{ ...styles.cardTitle, ...styles.rtkTitle }}>⏱ Time Log</span>
-                <span style={{ fontSize: '11px', color: '#1a56a0' }}>Admin only — auto-updates tax dollars spent</span>
-              </div>
-              <div style={styles.cardBody}>
-                {timeLogSuccess && <div style={styles.successMsg}>Time entry saved and tax dollars spent updated.</div>}
-
-                {/* Add entry form */}
-                <div style={{ backgroundColor: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: '6px', padding: '14px', marginBottom: '16px' }}>
-                  <div style={{ fontSize: '12px', fontWeight: '700', color: '#374151', marginBottom: '10px' }}>Log Time Entry</div>
-                  <div style={styles.twoCol}>
-                    <div>
-                      <div style={styles.fieldLabel}>Minutes Worked</div>
-                      <input type="number" min="1" style={styles.input} placeholder="e.g. 30" value={timeMinutes} onChange={e => setTimeMinutes(e.target.value)} />
-                    </div>
-                    <div>
-                      <div style={styles.fieldLabel}>Staff Initials (2 chars)</div>
-                      <input type="text" maxLength={2} style={styles.input} placeholder="BD" value={timeInitials} onChange={e => setTimeInitials(e.target.value.toUpperCase())} />
-                    </div>
-                  </div>
-                  <div style={{ maxWidth: '50%', paddingRight: '5px' }}>
-                    <div style={styles.fieldLabel}>Hourly Rate ($)</div>
-                    <input type="number" step="0.01" style={styles.input} placeholder="e.g. 25.00" value={timeRate} onChange={e => setTimeRate(e.target.value)} />
-                  </div>
-                  {timeMinutes && timeRate && parseFloat(timeMinutes) > 0 && parseFloat(timeRate) > 0 && (
-                    <div style={{ fontSize: '12px', color: '#1a56a0', marginBottom: '8px', fontWeight: '600' }}>
-                      Cost for this entry: ${((parseFloat(timeMinutes) / 60) * parseFloat(timeRate)).toFixed(2)}
-                    </div>
-                  )}
+                {canInvoice && (
                   <button
-                    style={savingTimeLog || !timeMinutes || !timeInitials || !timeRate ? styles.saveBtnDisabled : styles.saveBtn}
-                    onClick={handleAddTimeLog}
-                    disabled={savingTimeLog || !timeMinutes || !timeInitials || !timeRate}
+                    style={{ ...styles.saveBtn, backgroundColor: '#ffffff', color: '#1a56a0', border: '1px solid #1a56a0', marginTop: '8px', opacity: chargesUnsaved ? 0.5 : 1, cursor: chargesUnsaved ? 'not-allowed' : 'pointer' }}
+                    onClick={() => onPrintInvoice && onPrintInvoice(caseId)}
+                    disabled={chargesUnsaved}
                   >
-                    {savingTimeLog ? 'Saving...' : 'Log Time'}
+                    🧾 Get Invoice
                   </button>
-                </div>
-
-                {/* Time log entries */}
-                {timeLog.length === 0 ? (
-                  <div style={{ fontSize: '13px', color: '#9ca3af', fontStyle: 'italic' }}>No time entries yet.</div>
-                ) : (
-                  <>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '12px' }}>
-                      <thead>
-                        <tr>
-                          {['Date', 'Staff', 'Minutes', 'Rate', 'Cost'].map(h => (
-                            <th key={h} style={{ padding: '6px 10px', textAlign: 'left', fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', color: '#6b7280', backgroundColor: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>{h}</th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {timeLog.map(entry => (
-                          <tr key={entry.id} style={{ borderBottom: '1px solid #f3f4f6' }}>
-                            <td style={{ padding: '8px 10px', fontSize: '12px', color: '#374151' }}>{formatDateTime(entry.created_at)}</td>
-                            <td style={{ padding: '8px 10px', fontSize: '12px', fontWeight: '700', color: '#374151' }}>{entry.initials}</td>
-                            <td style={{ padding: '8px 10px', fontSize: '12px', color: '#374151' }}>{entry.minutes}m</td>
-                            <td style={{ padding: '8px 10px', fontSize: '12px', color: '#374151' }}>${parseFloat(entry.hourly_rate).toFixed(2)}/hr</td>
-                            <td style={{ padding: '8px 10px', fontSize: '12px', fontWeight: '600', color: '#1a56a0' }}>${parseFloat(entry.cost).toFixed(2)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    <div style={{ display: 'flex', gap: '24px', padding: '10px 12px', backgroundColor: '#eff6ff', borderRadius: '6px', fontSize: '13px' }}>
-                      <div><span style={{ color: '#6b7280' }}>Total Time: </span><strong style={{ color: '#1a56a0' }}>{(totalTimeMinutes / 60).toFixed(1)} hrs ({totalTimeMinutes} min)</strong></div>
-                      <div><span style={{ color: '#6b7280' }}>Total Cost: </span><strong style={{ color: '#1a56a0' }}>${totalTimeCost.toFixed(2)}</strong></div>
-                    </div>
-                  </>
                 )}
+                {canInvoice && chargesUnsaved && <div style={styles.inputHint}>Save the 91-A details to update the invoice.</div>}
+                {!wasItemized && Number(rtkData?.fees_assessed) > 0 && <div style={styles.inputHint}>To get an invoice, enter the printed pages or USB drives and save.</div>}
               </div>
             </div>
           )}

@@ -13,11 +13,6 @@ function formatMoney(n) {
   return `$${parseFloat(n).toFixed(2)}`
 }
 
-function formatHours(n) {
-  if (!n) return '0h'
-  return `${parseFloat(n).toFixed(1)}h`
-}
-
 function formatDate(dateStr) {
   if (!dateStr) return '—'
   return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
@@ -99,7 +94,6 @@ function PublicAnalytics() {
   const [loading, setLoading] = useState(true)
   const [rtkSearch, setRtkSearch] = useState('')
   const [rtkStatusFilter, setRtkStatusFilter] = useState('all')
-  const totalTaxDollars = rtkDetails.reduce((sum, d) => sum + (parseFloat(d.tax_dollar_spent) || 0), 0)
 
   useEffect(() => {
     loadAll()
@@ -186,8 +180,6 @@ function PublicAnalytics() {
 
   const rtkCases = cases.filter(c => c.is_91a)
   const total91a = rtkCases.length
-  const totalDocsReleased = rtkDetails.reduce((sum, d) => sum + (parseInt(d.number_of_records) || 0), 0)
-  const totalHours = rtkDetails.reduce((sum, d) => sum + (parseFloat(d.hours_worked) || 0), 0)
   const totalFees = rtkDetails.reduce((sum, d) => sum + (parseFloat(d.fees_collected) || 0), 0)
 
   const caseMap = {}
@@ -324,10 +316,7 @@ function PublicAnalytics() {
         <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', marginBottom: '24px' }}>
   <ScoreCard value={formatNum(total91a)} label="Total 91-A Requests" color="#1a56a0" />
   <ScoreCard value={onTimeRate} label="Acknowledged On Time" sub="Within 5 business days" color="#d97706" />
-  <ScoreCard value={formatHours(totalHours)} label="Total Staff Hours" color="#7c3aed" />
-  <ScoreCard value={formatMoney(totalTaxDollars)} label="Tax Dollars Spent" sub="Staff time & resources" color="#dc2626" />
   <ScoreCard value={formatMoney(totalFees)} label="Fees Collected" color="#16a34a" />
-  <ScoreCard value={formatNum(totalDocsReleased)} label="Documents Requested" color="#16a34a" />
 </div>
 
         <SectionCard
@@ -399,7 +388,6 @@ function PublicAnalytics() {
                     { label: 'Topic', width: '160px' },
                     { label: 'Request', width: 'auto' },
                     { label: 'Status', width: '140px' },
-                    { label: 'Hours', width: '70px' },
                     { label: 'Fees', width: '80px' },
                   ].map(h => (
                     <th key={h.label} style={{ padding: '10px 12px', textAlign: 'left', fontSize: '12px', fontWeight: '700', textTransform: 'uppercase', color: '#6b7280', backgroundColor: '#f9fafb', borderBottom: '2px solid #e5e7eb', whiteSpace: 'nowrap', width: h.width }}>{h.label}</th>
@@ -416,13 +404,12 @@ function PublicAnalytics() {
                   <col style={{ width: '160px' }} />
                   <col />
                   <col style={{ width: '140px' }} />
-                  <col style={{ width: '70px' }} />
                   <col style={{ width: '80px' }} />
                 </colgroup>
                 <tbody>
                   {rtkTableCases.length === 0 ? (
                     <tr>
-                      <td colSpan={8} style={{ padding: '40px', textAlign: 'center', color: '#9ca3af', fontStyle: 'italic', fontSize: '14px' }}>No records found.</td>
+                      <td colSpan={7} style={{ padding: '40px', textAlign: 'center', color: '#9ca3af', fontStyle: 'italic', fontSize: '14px' }}>No records found.</td>
                     </tr>
                   ) : rtkTableCases.map(c => (
                     <tr key={c.id}>
@@ -435,9 +422,6 @@ function PublicAnalytics() {
                       </td>
                       <td style={{ padding: '10px 12px', fontSize: '13px', borderBottom: '1px solid #f3f4f6' }}>
                         <span style={getStatusStyle(c.statuses?.name)}>{c.statuses?.name || '—'}</span>
-                      </td>
-                      <td style={{ padding: '10px 12px', fontSize: '13px', borderBottom: '1px solid #f3f4f6', color: '#374151', textAlign: 'right' }}>
-                        {c.detail?.hours_worked ? parseFloat(c.detail.hours_worked).toFixed(1) : '—'}
                       </td>
                       <td style={{ padding: '10px 12px', fontSize: '13px', borderBottom: '1px solid #f3f4f6', color: '#374151', textAlign: 'right' }}>
                         {c.detail?.fees_collected ? `$${parseFloat(c.detail.fees_collected).toFixed(2)}` : '—'}
