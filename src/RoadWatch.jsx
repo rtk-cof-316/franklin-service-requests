@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
 import { supabase } from './supabaseClient'
+import { isFinishedWork } from './statusRules'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 import RoadVote from './RoadVote'
@@ -14,8 +15,9 @@ L.Icon.Default.mergeOptions({
 
 function getMarkerColor(status) {
   const s = (status || '').toLowerCase()
-  if (s === 'resolved' || s === 'closed') return '#16a34a'
-  if (s === 'in progress' || s === 'scheduled') return '#1a56a0'
+  if (isFinishedWork(s)) return '#16a34a'
+  if (['lacks resources to resolve', 'unfounded', 'not municipally maintained'].includes(s)) return '#6b7280'
+  if (['in progress', 'scheduled', 'in review', 'on hold', 'more info needed'].includes(s)) return '#1a56a0'
   if (s === 'assigned') return '#d97706'
   return '#dc2626'
 }
@@ -41,8 +43,8 @@ const FRANKLIN_CENTER = [43.4445, -71.6487]
 
 function getStatusStyle(name) {
   const s = (name || '').toLowerCase()
-  if (s === 'resolved' || s === 'closed') return { padding: '3px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: '600', backgroundColor: '#d1fae5', color: '#065f46', display: 'inline-block' }
-  if (s === 'in progress' || s === 'scheduled' || s === 'assigned') return { padding: '3px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: '600', backgroundColor: '#dbeafe', color: '#1e40af', display: 'inline-block' }
+  if (isFinishedWork(s)) return { padding: '3px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: '600', backgroundColor: '#d1fae5', color: '#065f46', display: 'inline-block' }
+  if (['in progress', 'scheduled', 'assigned', 'in review', 'on hold', 'more info needed'].includes(s)) return { padding: '3px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: '600', backgroundColor: '#dbeafe', color: '#1e40af', display: 'inline-block' }
   return { padding: '3px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: '600', backgroundColor: '#f3f4f6', color: '#374151', display: 'inline-block' }
 }
 
@@ -104,14 +106,14 @@ function RoadWatch() {
 
   const totalCount = cases.length
   const inProgressCount = cases.filter(c =>
-    ['assigned', 'scheduled', 'in progress'].includes((c.statuses?.name || '').toLowerCase())
+    ['assigned', 'scheduled', 'in progress', 'in review', 'on hold', 'more info needed'].includes((c.statuses?.name || '').toLowerCase())
   ).length
-  const closedCount = cases.filter(c => c.statuses?.is_closing).length
+  // A road the City does not maintain is closed, but is not completed road work
+  const closedCount = cases.filter(c => c.statuses?.is_closing && c.statuses.name !== 'Not Municipally Maintained').length
 
   const avgDaysToRepair = (() => {
     const resolved = cases.filter(c => {
-      const s = (c.statuses?.name || '').toLowerCase()
-      return (s === 'resolved' || s === 'closed') && c.date_submitted && c.closed_date
+      return isFinishedWork(c.statuses?.name) && c.date_submitted && c.closed_date
     })
     if (resolved.length === 0) return '—'
     const avg = resolved.reduce((sum, c) => {
@@ -204,7 +206,7 @@ function RoadWatch() {
           <div style={{ padding: '14px 20px', borderBottom: '1px solid #e5e7eb', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
             <span style={{ fontSize: '14px', fontWeight: '700', color: '#111827' }}>📍 Issue Map — Franklin, NH</span>
             <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
-              {[['#dc2626','Reported'],['#d97706','Assigned'],['#1a56a0','In Progress'],['#16a34a','Resolved']].map(([color, label]) => (
+              {[['#dc2626','Reported'],['#d97706','Assigned'],['#1a56a0','In Progress'],['#16a34a','Resolved'],['#6b7280','Closed, no repair']].map(([color, label]) => (
                 <div key={label} style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px', color: '#6b7280' }}>
                   <div style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: color, border: '1.5px solid white', boxShadow: '0 1px 3px rgba(0,0,0,0.3)' }} />
                   {label}

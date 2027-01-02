@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import { isFinishedWork } from './statusRules'
 
 function formatDate(dateStr) {
   if (!dateStr) return '—'
@@ -154,7 +155,7 @@ function PrintCaseDetail({ caseId, onClose }) {
   function getStatusBadge(name) {
     const n = (name || '').toLowerCase()
     let bg = '#f3f4f6', color = '#374151'
-    if (n === 'resolved' || n === 'closed') { bg = '#d1fae5'; color = '#065f46' }
+    if (isFinishedWork(n)) { bg = '#d1fae5'; color = '#065f46' }
     else if (['in progress','assigned','scheduled','gathering records','reviewing records'].includes(n)) { bg = '#dbeafe'; color = '#1e40af' }
     else if (['lacks resources to resolve','unfounded','request abandoned'].includes(n)) { bg = '#fee2e2'; color = '#991b1b' }
     else if (['clarification needed','records ready - please schedule pick up'].includes(n)) { bg = '#fef3c7'; color = '#92400e' }

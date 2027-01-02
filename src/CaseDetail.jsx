@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import { REFERRED_STATUS, MORE_INFO_STATUS, OUTCOME_STATUSES, isFinishedWork, finalStatusName, statusesForDepartment, isCityEmail } from './statusRules'
 import CaseFiles from './CaseFiles'
 
 const styles = {
@@ -52,7 +53,7 @@ const styles = {
 
 function getStatusStyle(name) {
   const s = (name || '').toLowerCase()
-  if (s === 'resolved' || s === 'closed') return { ...styles.statusBadge, backgroundColor: '#d1fae5', color: '#065f46' }
+  if (isFinishedWork(s)) return { ...styles.statusBadge, backgroundColor: '#d1fae5', color: '#065f46' }
   if (['in progress','assigned','scheduled','gathering records','reviewing records'].includes(s)) return { ...styles.statusBadge, backgroundColor: '#dbeafe', color: '#1e40af' }
   if (['lacks resources to resolve','unfounded','request abandoned'].includes(s)) return { ...styles.statusBadge, backgroundColor: '#fee2e2', color: '#991b1b' }
   if (['clarification needed','records ready - please schedule pick up'].includes(s)) return { ...styles.statusBadge, backgroundColor: '#fef3c7', color: '#92400e' }
@@ -92,7 +93,22 @@ async function logAudit(caseId, action, performedBy) {
 const DELIVERY_METHODS = ['City USB', 'Self USB', 'In Person Viewing', 'Print', 'Mailed', 'Hold for Pick Up']
 const APPOINTMENT_METHODS = ['City USB', 'Self USB', 'In Person Viewing', 'Print']
 const SUPABASE_URL = 'https://sdibtkmmcegthmytmzvy.supabase.co'
-const REFERRED_STATUS_NAME = 'Referred to Another Department'
+const REFERRED_STATUS_NAME = REFERRED_STATUS
+
+// Shown when switching to "More Info Needed": the question is required, because it is how
+// the resident learns what is missing and where to answer. The case stays open.
+function InfoRequestBox({ value, onChange, hasEmail }) {
+  const field = { width: '100%', boxSizing: 'border-box', padding: '8px', fontSize: '13px', border: '1px solid #f59e0b', borderRadius: '6px', fontFamily: 'inherit' }
+  return (
+    <div style={{ marginBottom: '10px' }}>
+      <div style={{ fontSize: '12px', fontWeight: '700', color: '#92400e', marginBottom: '4px' }}>What do you need from the resident?</div>
+      <div style={{ fontSize: '11px', color: '#6b7280', marginBottom: '6px' }}>Required. {hasEmail ? 'Posted as a public comment and emailed to the resident.' : 'Posted as a public comment. This resident left no email, so please contact them another way.'} The case stays open.</div>
+      <textarea rows={3} aria-label="Question for the resident" value={value.question} onChange={e => onChange({ ...value, question: e.target.value })} style={{ ...field, resize: 'vertical' }} />
+      <div style={{ fontSize: '12px', fontWeight: '700', color: '#92400e', margin: '8px 0 4px 0' }}>Email address for their answer</div>
+      <input type="email" aria-label="Email address for their answer" value={value.replyEmail} onChange={e => onChange({ ...value, replyEmail: e.target.value })} placeholder="name@franklinnh.gov" style={field} />
+    </div>
+  )
+}
 
 function CaseDetail({ caseId, onBack, userEmail, userRole, userDepartmentId, onPrintWorkOrder, onPrintCaseDetail }) {
   const [caseData, setCaseData] = useState(null)
@@ -130,6 +146,9 @@ function CaseDetail({ caseId, onBack, userEmail, userRole, userDepartmentId, onP
   const [deptSaveSuccess, setDeptSaveSuccess] = useState(false)
   const [referTargetDept, setReferTargetDept] = useState('')
   const [adminReferTargetDept, setAdminReferTargetDept] = useState({})
+  const [myStatusChoices, setMyStatusChoices] = useState(null)
+  // "More Info Needed" question and reply address: by department row, plus 'mine' and 'case'
+  const [infoRequests, setInfoRequests] = useState({})
 
   const [newNote, setNewNote] = useState('')
   const [savingNote, setSavingNote] = useState(false)
@@ -170,7 +189,7 @@ const [savingArchive, setSavingArchive] = useState(false)
 
   async function loadAll() {
     setLoading(true)
-    await Promise.all([loadCase(), loadStatuses(), loadIssueTypes(), loadDepartments(), loadRequestTopics(), loadNotes(), loadComments(), loadAuditLog(), loadTimeLog()])
+    await Promise.all([loadCase(), loadStatusChoices(), loadStatuses(), loadIssueTypes(), loadDepartments(), loadRequestTopics(), loadNotes(), loadComments(), loadAuditLog(), loadTimeLog()])
     setLoading(false)
   }
 
@@ -248,6 +267,13 @@ const [savingArchive, setSavingArchive] = useState(false)
     setAllStatuses(data || [])
   }
 
+  // A department's own shortlist of statuses (chosen on its dashboard). None saved: show all.
+  async function loadStatusChoices() {
+    if (userRole !== 'department' || !userDepartmentId) return
+    const { data } = await supabase.from('department_status_choices').select('status_ids').eq('department_id', userDepartmentId).maybeSingle()
+    setMyStatusChoices(data?.status_ids || null)
+  }
+
   async function loadIssueTypes() {
     const { data } = await supabase.from('issue_types').select('*').order('name')
     setIssueTypes(data || [])
@@ -285,6 +311,49 @@ const [savingArchive, setSavingArchive] = useState(false)
 
   const adminStatuses = allStatuses
   const deptStatuses = allStatuses.filter(s => !s.is_91a_only)
+  const myStatuses = statusesForDepartment(deptStatuses, myStatusChoices, myDeptAssignment?.statuses?.id)
+
+  const statusName = id => allStatuses.find(s => s.id === parseInt(id))?.name
+  // Is this dropdown about to change something to "More Info Needed"?
+  const needsInfo = (selectedId, currentName) => statusName(selectedId) === MORE_INFO_STATUS && currentName !== MORE_INFO_STATUS
+  // A department user's own address is offered first; an admin has to name one
+  const infoRequest = key => infoRequests[key] || { question: '', replyEmail: userRole === 'department' && isCityEmail(userEmail) ? userEmail : '' }
+  const setInfoRequest = (key, value) => setInfoRequests(prev => ({ ...prev, [key]: value }))
+
+  // Posts the question publicly before the status changes. Returns false to stop the save.
+  async function postInfoRequest(key, departmentId) {
+    const question = infoRequest(key).question.trim()
+    const replyEmail = infoRequest(key).replyEmail.trim()
+    if (!question) {
+      alert('Please write what information you need from the resident.')
+      return false
+    }
+    if (!isCityEmail(replyEmail)) {
+      alert('Please enter the City email address the resident should send their answer to.')
+      return false
+    }
+    const comment = `${question}\n\nPlease send your answer to ${replyEmail} and include case #${caseData.case_number}.`
+    const { error } = await supabase.from('case_comments').insert([{ case_id: caseId, comment, created_by: userEmail, department_id: departmentId || null, created_at: new Date().toISOString() }])
+    if (error) {
+      alert(`Your question could not be posted, so the status was not changed.\n\n${error.message}`)
+      return false
+    }
+    await logAudit(caseId, 'Public comment added', userEmail)
+    setInfoRequests(prev => ({ ...prev, [key]: undefined }))
+    await loadComments()
+    return { question, replyEmail }
+  }
+
+  async function emailResident(data, message) {
+    if (!data.submitter_email) return
+    try {
+      await fetch(`${SUPABASE_URL}/functions/v1/send-confirmation-email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}` },
+        body: JSON.stringify({ email: data.submitter_email, caseNumber: data.case_number, location: data.location, description: data.description, ...message }),
+      })
+    } catch (e) { console.error('Resident notification error:', e) }
+  }
 
   async function handleSaveCase() {
     setSaving(true)
@@ -298,6 +367,15 @@ const [savingArchive, setSavingArchive] = useState(false)
     const statusChanged = Boolean(newStatus && newStatus !== oldStatus)
     const isClosing = statusChanged && allStatuses.find(s => s.id === parseInt(selectedStatus))?.is_closing
     const isReopening = statusChanged && allStatuses.find(s => s.name === oldStatus)?.is_closing && !isClosing
+
+    let asked = null
+    if (needsInfo(selectedStatus, oldStatus)) {
+      asked = await postInfoRequest('case')
+      if (!asked) {
+        setSaving(false)
+        return
+      }
+    }
 
     const updatePayload = {
       status_id: selectedStatus || null,
@@ -313,15 +391,8 @@ const [savingArchive, setSavingArchive] = useState(false)
     if (!error) {
       if (newStatus && newStatus !== oldStatus) {
         await logAudit(caseId, `Status changed from "${oldStatus || 'none'}" to "${newStatus}"`, userEmail)
-        if (['resolved', 'closed'].includes(newStatus.toLowerCase()) && caseData.submitter_email) {
-          try {
-            await fetch(`${SUPABASE_URL}/functions/v1/send-confirmation-email`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}` },
-              body: JSON.stringify({ type: 'case_closed', email: caseData.submitter_email, caseNumber: caseData.case_number, location: caseData.location, description: caseData.description }),
-            })
-          } catch (e) { console.error('Close notification error:', e) }
-        }
+        if (isFinishedWork(newStatus) || OUTCOME_STATUSES.includes(newStatus)) await emailResident(caseData, { type: 'case_closed', outcome: newStatus })
+        if (asked) await emailResident(caseData, { type: 'more_info_needed', ...asked })
       }
       if (newIssueType && newIssueType !== oldIssueType) await logAudit(caseId, `Issue type changed from "${oldIssueType || 'none'}" to "${newIssueType}"`, userEmail)
       if (is91a !== old91a) {
@@ -365,6 +436,12 @@ const [savingArchive, setSavingArchive] = useState(false)
       alert('Please select which department this case is being referred to.')
       return
     }
+    const cd = caseData.case_departments?.find(row => row.id === cdId)
+    let asked = null
+    if (needsInfo(newStatusId, cd?.statuses?.name)) {
+      asked = await postInfoRequest(cdId, cd?.department_id)
+      if (!asked) return
+    }
     setSavingDeptId(cdId)
     const oldStatusName = caseData.case_departments?.find(cd => cd.id === cdId)?.statuses?.name
     const statusChanged = Boolean(newStatusName && newStatusName !== oldStatusName)
@@ -394,6 +471,7 @@ const [savingArchive, setSavingArchive] = useState(false)
         await announceReferral(parseInt(adminReferTargetDept[cdId]), deptName)
         setAdminReferTargetDept(prev => ({ ...prev, [cdId]: '' }))
       }
+      if (asked) await emailResident(caseData, { type: 'more_info_needed', ...asked })
       if (statusChanged && newStatusIsClosing) {
         await checkAutoCloseCase()
       }
@@ -411,6 +489,11 @@ const [savingArchive, setSavingArchive] = useState(false)
       return
     }
     if (!myDeptAssignment) return
+    let asked = null
+    if (needsInfo(deptSelectedStatus, myDeptAssignment.statuses?.name)) {
+      asked = await postInfoRequest('mine', userDepartmentId)
+      if (!asked) return
+    }
     setSavingDeptStatus(true)
     setDeptSaveSuccess(false)
     const oldStatus = myDeptAssignment.statuses?.name
@@ -430,7 +513,8 @@ const [savingArchive, setSavingArchive] = useState(false)
     if (statusChanged) deptUpdatePayload.status_changed_at = new Date().toISOString()
     if (statusChanged && selectedStatusIsClosing) deptUpdatePayload.closed_date = new Date().toISOString()
     if (statusChanged && oldStatusIsClosing && !selectedStatusIsClosing) deptUpdatePayload.closed_date = null
-    await supabase.from('case_departments').update(deptUpdatePayload).eq('id', myDeptAssignment.id)
+    const { error: deptError } = await supabase.from('case_departments').update(deptUpdatePayload).eq('id', myDeptAssignment.id)
+    if (asked && !deptError) await emailResident(caseData, { type: 'more_info_needed', ...asked })
     const auditParts = []
     if (statusChanged) auditParts.push(`${myDeptAssignment.departments?.name} status changed from "${oldStatus || 'none'}" to "${newStatus}"`)
     const followupText = followupAuditText(myDeptAssignment.departments?.name, oldFollowup, newFollowup)
@@ -554,7 +638,7 @@ const [savingArchive, setSavingArchive] = useState(false)
   async function checkAutoCloseCase() {
     const { data } = await supabase
       .from('cases')
-      .select('is_91a, submitter_email, case_number, location, description, statuses ( is_closing ), case_departments ( statuses ( is_closing ) )')
+      .select('is_91a, submitter_email, case_number, location, description, statuses ( is_closing ), case_departments ( department_id, created_at, departments ( name ), statuses ( name, is_closing ) )')
       .eq('id', caseId)
       .single()
     if (!data || data.is_91a || data.statuses?.is_closing) return
@@ -562,24 +646,18 @@ const [savingArchive, setSavingArchive] = useState(false)
     const allDeptsClosed = data.case_departments.every(cd => cd.statuses?.is_closing)
     if (!allDeptsClosed) return
 
-    const closedStatus = allStatuses.find(s => s.name === 'Closed')
+    const outcome = finalStatusName(data.case_departments)
+    const closedStatus = allStatuses.find(s => s.name === outcome) || allStatuses.find(s => s.name === 'Closed')
     if (!closedStatus) return
     await supabase.from('cases').update({
       status_id: closedStatus.id,
       closed_date: new Date().toISOString(),
       status_changed_at: new Date().toISOString(),
     }).eq('id', caseId)
-    await logAudit(caseId, `Case automatically closed — all assigned departments have completed their work`, 'System (auto-close)')
+    const closedAs = closedStatus.name === 'Closed' ? '' : ` as "${closedStatus.name}"`
+    await logAudit(caseId, `Case automatically closed${closedAs} — all assigned departments have completed their work`, 'System (auto-close)')
 
-    if (data.submitter_email) {
-      try {
-        await fetch(`${SUPABASE_URL}/functions/v1/send-confirmation-email`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}` },
-          body: JSON.stringify({ type: 'case_closed', email: data.submitter_email, caseNumber: data.case_number, location: data.location, description: data.description }),
-        })
-      } catch (e) { console.error('Auto-close submitter notification error:', e) }
-    }
+    await emailResident(data, { type: 'case_closed', outcome: closedStatus.name })
   }
 
   async function handleAddDept() {
@@ -1074,6 +1152,7 @@ async function handleArchiveCheckbox(field, value, label) {
                   <option value="">-- Select status --</option>
                   {adminStatuses.map(s => <option key={s.id} value={s.id}>{s.name}{s.is_91a_only ? ' (91-A)' : ''}</option>)}
                 </select>
+                {needsInfo(selectedStatus, caseData.statuses?.name) && <InfoRequestBox hasEmail={Boolean(caseData.submitter_email)} value={infoRequest('case')} onChange={value => setInfoRequest('case', value)} />}
                 <div style={{ ...styles.fieldLabel, marginBottom: '6px' }}>Issue Type</div>
                 <select style={styles.select} value={selectedIssueType} onChange={e => setSelectedIssueType(e.target.value)}>
                   <option value="">-- Select issue type --</option>
@@ -1145,8 +1224,9 @@ async function handleArchiveCheckbox(field, value, label) {
                 <div style={{ ...styles.fieldLabel, marginBottom: '6px' }}>Your Department's Status</div>
                 <select style={styles.select} value={deptSelectedStatus} onChange={e => setDeptSelectedStatus(e.target.value)}>
                   <option value="">-- Select status --</option>
-                  {deptStatuses.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  {myStatuses.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
+                {needsInfo(deptSelectedStatus, myDeptAssignment.statuses?.name) && <InfoRequestBox hasEmail={Boolean(caseData.submitter_email)} value={infoRequest('mine')} onChange={value => setInfoRequest('mine', value)} />}
                 {allStatuses.find(s => s.id === parseInt(deptSelectedStatus))?.name === REFERRED_STATUS_NAME && (
                   <>
                     <div style={{ ...styles.fieldLabel, marginBottom: '6px' }}>Refer To Department</div>
@@ -1199,6 +1279,7 @@ async function handleArchiveCheckbox(field, value, label) {
                             {savingDeptId === cd.id ? '...' : 'Save'}
                           </button>
                         </div>
+                        {needsInfo(deptStatusEdits[cd.id], cd.statuses?.name) && <InfoRequestBox hasEmail={Boolean(caseData.submitter_email)} value={infoRequest(cd.id)} onChange={value => setInfoRequest(cd.id, value)} />}
                         {allStatuses.find(s => s.id === parseInt(deptStatusEdits[cd.id]))?.name === REFERRED_STATUS_NAME && (
                           <select
                             style={{ ...styles.select, marginBottom: 0, fontSize: '12px', padding: '5px 8px' }}

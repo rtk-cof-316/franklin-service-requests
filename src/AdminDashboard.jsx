@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import { isFinishedWork } from './statusRules'
 import FollowupDueCell from './FollowupDueCell'
 
 const styles = {
@@ -246,7 +247,7 @@ const styles = {
 
 function getStatusStyle(name) {
   const s = (name || '').toLowerCase()
-  if (s === 'resolved' || s === 'closed') return { ...styles.statusBadge, backgroundColor: '#d1fae5', color: '#065f46' }
+  if (isFinishedWork(s)) return { ...styles.statusBadge, backgroundColor: '#d1fae5', color: '#065f46' }
   if (s === 'in progress' || s === 'assigned' || s === 'scheduled') return { ...styles.statusBadge, backgroundColor: '#dbeafe', color: '#1e40af' }
   if (s === 'lacks resources to resolve' || s === 'unfounded') return { ...styles.statusBadge, backgroundColor: '#fee2e2', color: '#991b1b' }
   return { ...styles.statusBadge, backgroundColor: '#f3f4f6', color: '#374151' }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import { isFinishedWork } from './statusRules'
 
 function formatNum(n) {
   if (n === null || n === undefined) return '—'
@@ -83,7 +84,7 @@ function SectionCard({ title, description, children }) {
 
 function getStatusStyle(name) {
   const s = (name || '').toLowerCase()
-  if (s === 'resolved' || s === 'closed') return { padding: '3px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: '600', backgroundColor: '#d1fae5', color: '#065f46', display: 'inline-block', whiteSpace: 'nowrap' }
+  if (isFinishedWork(s)) return { padding: '3px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: '600', backgroundColor: '#d1fae5', color: '#065f46', display: 'inline-block', whiteSpace: 'nowrap' }
   if (['in progress','assigned','scheduled','gathering records','reviewing records'].includes(s)) return { padding: '3px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: '600', backgroundColor: '#dbeafe', color: '#1e40af', display: 'inline-block', whiteSpace: 'nowrap' }
   if (['clarification needed','records ready - please schedule pick up'].includes(s)) return { padding: '3px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: '600', backgroundColor: '#fef3c7', color: '#92400e', display: 'inline-block', whiteSpace: 'nowrap' }
   if (['lacks resources to resolve','unfounded','request abandoned'].includes(s)) return { padding: '3px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: '600', backgroundColor: '#fee2e2', color: '#991b1b', display: 'inline-block', whiteSpace: 'nowrap' }
@@ -232,16 +233,18 @@ function PublicAnalytics() {
   }).sort((a, b) => new Date(b.date_submitted) - new Date(a.date_submitted))
 
   // Outcome breakdown
-  const resolved = cases.filter(c => ['resolved','closed'].includes((c.statuses?.name||'').toLowerCase())).length
+  const resolved = cases.filter(c => isFinishedWork(c.statuses?.name)).length
   const lacksResources = cases.filter(c => (c.statuses?.name||'').toLowerCase() === 'lacks resources to resolve').length
   const unfounded = cases.filter(c => (c.statuses?.name||'').toLowerCase() === 'unfounded').length
-  const inProgress = cases.length - resolved - lacksResources - unfounded
+  const notMaintained = cases.filter(c => (c.statuses?.name||'').toLowerCase() === 'not municipally maintained').length
+  const inProgress = cases.length - resolved - lacksResources - unfounded - notMaintained
   const total = cases.length || 1
   const outcomeSegments = [
     { label: 'Closed', count: resolved, color: '#16a34a', pct: Math.round((resolved/total)*100) },
     { label: 'In Progress', count: inProgress, color: '#1a56a0', pct: Math.round((inProgress/total)*100) },
     { label: 'Lacks Resources to Resolve', count: lacksResources, color: '#dc2626', pct: Math.round((lacksResources/total)*100) },
     { label: 'Unfounded', count: unfounded, color: '#d97706', pct: Math.round((unfounded/total)*100) },
+    { label: 'Not Municipally Maintained', count: notMaintained, color: '#6b7280', pct: Math.round((notMaintained/total)*100) },
   ].filter(s => s.count > 0)
 
   return (

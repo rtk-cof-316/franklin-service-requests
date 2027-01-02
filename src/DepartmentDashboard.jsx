@@ -5,6 +5,8 @@ import { loadDepartmentPerformance } from './departmentPerformance'
 import CaseArchive from './CaseArchive'
 import ArchiveTabs from './ArchiveTabs'
 import ExportCasesButton from './ExportCasesButton'
+import StatusPicker from './StatusPicker'
+import { isFinishedWork } from './statusRules'
 import { fetchAllRows, isArchived } from './archive'
 
 const styles = {
@@ -341,7 +343,7 @@ const styles = {
 
 function getStatusStyle(name) {
   const s = (name || '').toLowerCase()
-  if (s === 'resolved' || s === 'closed') return { ...styles.statusBadge, backgroundColor: '#d1fae5', color: '#065f46' }
+  if (isFinishedWork(s)) return { ...styles.statusBadge, backgroundColor: '#d1fae5', color: '#065f46' }
   if (s === 'in progress' || s === 'assigned' || s === 'scheduled') return { ...styles.statusBadge, backgroundColor: '#dbeafe', color: '#1e40af' }
   if (s === 'lacks resources to resolve' || s === 'unfounded') return { ...styles.statusBadge, backgroundColor: '#fee2e2', color: '#991b1b' }
   return { ...styles.statusBadge, backgroundColor: '#f3f4f6', color: '#374151' }
@@ -711,7 +713,8 @@ function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', columnGap: '12px' }}>
         <ArchiveTabs tab={tab} onChange={setTab} currentLabel="My Cases" currentCount={currentCases.length} archiveCount={archivedCases.length} />
-        <div style={{ marginBottom: '12px' }}>
+        <div style={{ marginBottom: '12px', display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+          {!isAdminView && <StatusPicker departmentId={departmentId} departmentName={departmentName} />}
           <ExportCasesButton cases={cases} departmentName={departmentName} />
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { resolveCaseAssignmentRecipients, resolveDepartmentRecipients } from '../_shared/departmentRecipients.ts'
+import { caseClosedEmail, moreInfoEmail } from '../_shared/residentEmails.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -272,7 +273,8 @@ Deno.serve(async (req) => {
 
   // ─── Case Closed Notification ─────────────────────────────────────
   if (body.type === 'case_closed') {
-    const { email, caseNumber, location, description } = body
+    const { email, caseNumber, location, description, outcome } = body
+    const closed = caseClosedEmail(outcome)
 
     const res = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
@@ -280,7 +282,7 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         sender: { name: 'City of Franklin NH', email: 'noreply.franklin.sr@gmail.com' },
         to: [{ email }],
-        subject: `Your Service Request Has Been Resolved — Case #${caseNumber}`,
+        subject: `${closed.subject} — Case #${caseNumber}`,
         htmlContent: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
             <div style="background-color: #1a56a0; padding: 24px 32px;">
@@ -288,11 +290,11 @@ Deno.serve(async (req) => {
               <p style="color: #93afd4; margin: 4px 0 0 0; font-size: 13px;">Service Request Update</p>
             </div>
             <div style="padding: 32px; border: 1px solid #e5e7eb;">
-              <p style="font-size: 15px; color: #111827;">Good news! Your service request has been resolved.</p>
-              <div style="background-color: #d1fae5; border: 1px solid #6ee7b7; border-radius: 6px; padding: 16px; margin: 20px 0; text-align: center;">
-                <div style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #065f46; margin-bottom: 4px;">Case Number</div>
-                <div style="font-size: 28px; font-weight: 700; color: #065f46;">#${caseNumber}</div>
-                <div style="font-size: 14px; color: #065f46; margin-top: 6px; font-weight: 600;">Resolved</div>
+              <p style="font-size: 15px; color: #111827;">${closed.intro}</p>
+              <div style="background-color: ${closed.colors.background}; border: 1px solid ${closed.colors.border}; border-radius: 6px; padding: 16px; margin: 20px 0; text-align: center;">
+                <div style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: ${closed.colors.text}; margin-bottom: 4px;">Case Number</div>
+                <div style="font-size: 28px; font-weight: 700; color: ${closed.colors.text};">#${caseNumber}</div>
+                <div style="font-size: 14px; color: ${closed.colors.text}; margin-top: 6px; font-weight: 600;">${closed.label}</div>
               </div>
               <p style="font-size: 14px; color: #374151;"><strong>Location / Subject:</strong> ${location || '—'}</p>
               <p style="font-size: 14px; color: #374151;"><strong>Description:</strong> ${description}</p>
@@ -311,6 +313,28 @@ Deno.serve(async (req) => {
             </div>
           </div>
         `,
+      }),
+    })
+    const data = await res.json()
+    return new Response(JSON.stringify({ success: true, data }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
+  }
+
+  // ─── More Information Needed (case stays open) ────────────────────
+  if (body.type === 'more_info_needed') {
+    const { email, caseNumber, location, question, replyEmail } = body
+    const message = moreInfoEmail({ caseNumber, location, question, replyEmail })
+
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'api-key': brevoKey },
+      body: JSON.stringify({
+        sender: { name: 'City of Franklin NH', email: 'noreply.franklin.sr@gmail.com' },
+        to: [{ email }],
+        replyTo: { email: message.replyTo },
+        subject: message.subject,
+        htmlContent: message.html,
       }),
     })
     const data = await res.json()
