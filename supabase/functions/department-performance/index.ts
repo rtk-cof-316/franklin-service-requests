@@ -9,6 +9,7 @@
 // assignment/close still gets logged here the same way, so this stays accurate long-term.
 
 import { departmentResolver, type FormerName } from '../_shared/departmentNames.ts'
+import { fetchAllRows } from '../_shared/fetchAllRows.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -50,21 +51,20 @@ Deno.serve(async (req) => {
 
   const yearStart = `${new Date().getFullYear()}-01-01T00:00:00.000Z`
 
-  const [deptRes, formerRes, statusRes, cwCaseRes, cdRes] = await Promise.all([
+  const [deptRes, formerRes, statusRes, cwCaseRes, rows] = await Promise.all([
     fetch(`${supabaseUrl}/rest/v1/departments?select=id,name`, { headers: authHeaders }),
     fetch(`${supabaseUrl}/rest/v1/department_former_names?select=department_id,former_name,used_until`, { headers: authHeaders }),
     fetch(`${supabaseUrl}/rest/v1/statuses?select=name,is_closing`, { headers: authHeaders }),
     fetch(`${supabaseUrl}/rest/v1/cases?select=id&date_submitted=gte.${yearStart}`, { headers: { ...authHeaders, Prefer: 'count=exact' } }),
-    fetch(
+    fetchAllRows(
       `${supabaseUrl}/rest/v1/case_departments?select=case_id,department_id,created_at,statuses(name,is_closing)&created_at=gte.${yearStart}`,
-      { headers: authHeaders }
+      authHeaders,
     ),
   ])
 
   const departments: { id: number; name: string }[] = await deptRes.json()
   const statuses: { name: string; is_closing: boolean }[] = await statusRes.json()
   const citywideCaseCount = parseInt(cwCaseRes.headers.get('content-range')?.split('/')[1] || '0')
-  const rows: any[] = await cdRes.json()
 
   const formerNames: FormerName[] = formerRes.ok ? await formerRes.json() : []
   const departmentIdFor = departmentResolver(departments, formerNames)
@@ -90,7 +90,7 @@ Deno.serve(async (req) => {
   const PAGE_SIZE = 1000
   for (let offset = 0; ; offset += PAGE_SIZE) {
     const auditRes = await fetch(
-      `${supabaseUrl}/rest/v1/case_audit_log?select=case_id,action,created_at&case_id=in.(${allCaseIds.join(',')})&order=created_at.asc&offset=${offset}&limit=${PAGE_SIZE}`,
+      `${supabaseUrl}/rest/v1/case_audit_log?select=case_id,action,created_at&case_id=in.(${allCaseIds.join(',')})&order=created_at.asc,id.asc&offset=${offset}&limit=${PAGE_SIZE}`,
       { headers: authHeaders }
     )
     const page = await auditRes.json()
@@ -152,12 +152,11 @@ Deno.serve(async (req) => {
   // Public comment rate
   let commentedCaseIds = new Set<number>()
   if (allCaseIds.length > 0) {
-    const commentsRes = await fetch(
+    const comments: { case_id: number }[] = await fetchAllRows(
       `${supabaseUrl}/rest/v1/case_comments?select=case_id&case_id=in.(${allCaseIds.join(',')})`,
-      { headers: authHeaders }
+      authHeaders,
     )
-    const comments: { case_id: number }[] = await commentsRes.json()
-    commentedCaseIds = new Set((comments || []).map(c => c.case_id))
+    commentedCaseIds = new Set(comments.map(c => c.case_id))
   }
   const deptCommentRatePct = toPct(
     [...deptCaseIds].filter(id => commentedCaseIds.has(id)).length / deptCaseIds.size

@@ -1,4 +1,5 @@
 import { resolveDepartmentRecipients } from '../_shared/departmentRecipients.ts'
+import { fetchAllRows } from '../_shared/fetchAllRows.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -60,12 +61,11 @@ Deno.serve(async (req) => {
   const cmDeptRows = await cmDeptRes.json()
   const cmDepartmentId = cmDeptRows?.[0]?.id ?? null
 
-  const cdRes = await fetch(
+  const caseDepts = await fetchAllRows(
     `${supabaseUrl}/rest/v1/case_departments?select=id,case_id,department_id,status_changed_at,created_at,escalated_at,followup_due_date,departments(name),statuses(name,is_closing),cases(case_number,location,description)`,
-    { headers: authHeaders }
+    authHeaders,
   )
-  const caseDepts = await cdRes.json()
-  const openAssignments = (caseDepts || []).filter((cd: any) => cd.statuses && !cd.statuses.is_closing)
+  const openAssignments = caseDepts.filter((cd: any) => cd.statuses && !cd.statuses.is_closing)
 
   if (openAssignments.length === 0) {
     return new Response(JSON.stringify({ success: true, remindersSent: 0, escalationsFired: 0 }), {
@@ -81,11 +81,10 @@ Deno.serve(async (req) => {
   const caseIds = [...new Set(openAssignments.map((cd: any) => cd.case_id))]
   const caseIdFilter = `in.(${caseIds.join(',')})`
 
-  const commentsRes = await fetch(`${supabaseUrl}/rest/v1/case_comments?select=case_id,created_at&case_id=${caseIdFilter}`, { headers: authHeaders })
-  const comments = await commentsRes.json()
+  const comments = await fetchAllRows(`${supabaseUrl}/rest/v1/case_comments?select=case_id,created_at&case_id=${caseIdFilter}`, authHeaders)
 
   const lastCommentByCase: Record<string, string> = {}
-  for (const c of comments || []) {
+  for (const c of comments) {
     lastCommentByCase[c.case_id] = latestDate(lastCommentByCase[c.case_id], c.created_at)
   }
 

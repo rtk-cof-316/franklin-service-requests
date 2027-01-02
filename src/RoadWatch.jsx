@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
 import { supabase } from './supabaseClient'
+import { fetchAllRows } from './archive'
 import { isFinishedWork } from './statusRules'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
@@ -72,7 +73,7 @@ function RoadWatch() {
 
   async function loadRoadCases() {
     setLoading(true)
-    const { data, error } = await supabase
+    const { data, error } = await fetchAllRows(() => supabase
       .from('cases')
       .select(`
         id,
@@ -88,6 +89,7 @@ function RoadWatch() {
       `)
       .eq('is_91a', false)
       .order('date_submitted', { ascending: false })
+      .order('id', { ascending: false }))
 
     if (!error && data) {
       const roadCases = data.filter(c => c.issue_types?.is_road)

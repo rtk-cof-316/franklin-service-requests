@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import { fetchAllRows } from './archive'
 import { PUBLIC_COMMENT_DISCLAIMER_TITLE, PUBLIC_COMMENT_DISCLAIMER_BODY, isTopicOpen } from './publicInputValidation'
 
 const styles = {
@@ -313,10 +314,11 @@ function PublicInput({ onViewTopic, onSubmitTopic }) {
       .order('hearing_date', { ascending: true })
     setTopics(topicData || [])
 
-    const { data: commentData } = await supabase
+    const { data: commentData } = await fetchAllRows(() => supabase
       .from('comments')
       .select('topic_id')
       .eq('status', 'approved')
+      .order('id'))
     const counts = {}
     ;(commentData || []).forEach(c => {
       counts[c.topic_id] = (counts[c.topic_id] || 0) + 1

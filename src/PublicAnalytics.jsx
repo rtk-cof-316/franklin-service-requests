@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import { fetchAllRows } from './archive'
 import { isFinishedWork } from './statusRules'
 
 function formatNum(n) {
@@ -111,23 +112,26 @@ function PublicAnalytics() {
   }
 
   async function loadCases() {
-    const { data } = await supabase
+    const { data } = await fetchAllRows(() => supabase
       .from('cases')
       .select('id, case_number, date_submitted, closed_date, is_91a, submitter_name, requestor_id, location, description, statuses ( name, is_closing ), issue_types ( name )')
+      .order('id'))
     setCases(data || [])
   }
 
   async function loadDeptCases() {
-    const { data } = await supabase
+    const { data } = await fetchAllRows(() => supabase
       .from('case_departments')
       .select('case_id, departments ( name )')
+      .order('id'))
     setDeptCases(data || [])
   }
 
   async function loadRtkDetails() {
-    const { data } = await supabase
+    const { data } = await fetchAllRows(() => supabase
       .from('details_91a')
       .select('*')
+      .order('id'))
     setRtkDetails(data || [])
   }
 

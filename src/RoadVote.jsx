@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import { fetchAllRows } from './archive'
 
 const FRANKLIN_ROADS = [
   "Adams Avenue", "Aiken Avenue", "Anderson Avenue", "Apple Farm Road", "Auburn Street",
@@ -53,9 +54,10 @@ function RoadVote() {
   }, [])
 
   async function loadVotes() {
-    const { data } = await supabase
+    const { data } = await fetchAllRows(() => supabase
       .from('road_votes')
       .select('road_name')
+      .order('id'))
     setVotes(data || [])
     setLoading(false)
   }

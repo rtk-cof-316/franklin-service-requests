@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import { fetchAllRows } from './archive'
 import { departmentResolver } from './departmentNames'
 
 function formatDate(dateStr) {
@@ -73,10 +74,11 @@ function PrintEscalatedCasesReport({ onClose }) {
   async function load() {
     setLoading(true)
 
-    const { data: caseDepts } = await supabase
+    const { data: caseDepts } = await fetchAllRows(() => supabase
       .from('case_departments')
       .select('id, case_id, department_id, escalated_at, status_changed_at, created_at, departments(name), statuses(name, is_closing), cases(case_number, description, date_submitted, issue_types(name))')
       .not('escalated_at', 'is', null)
+      .order('id'))
 
     const escalatedRows = caseDepts?.filter(cd => !cd.statuses?.is_closing) || []
 
@@ -91,8 +93,8 @@ function PrintEscalatedCasesReport({ onClose }) {
     if (escalatedRows.length > 0) {
       const caseIds = [...new Set(escalatedRows.map(cd => cd.case_id))]
       const [{ data: comments }, { data: auditEntries }] = await Promise.all([
-        supabase.from('case_comments').select('case_id, department_id, comment, created_by, created_at').in('case_id', caseIds),
-        supabase.from('case_audit_log').select('case_id, action, performed_by, created_at').in('case_id', caseIds).order('created_at', { ascending: true }),
+        fetchAllRows(() => supabase.from('case_comments').select('case_id, department_id, comment, created_by, created_at').in('case_id', caseIds).order('id')),
+        fetchAllRows(() => supabase.from('case_audit_log').select('case_id, action, performed_by, created_at').in('case_id', caseIds).order('created_at', { ascending: true }).order('id')),
       ])
       for (const c of comments || []) {
         const key = `${c.case_id}:${c.department_id}`

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import { fetchAllRows } from './archive'
 import { isFinishedWork } from './statusRules'
 import FollowupDueCell from './FollowupDueCell'
 
@@ -340,7 +341,7 @@ function AdminDashboard({ onViewCase, refreshKey, onPrintEscalatedReport }) {
 
   async function loadCases() {
     setLoading(true)
-    const { data, error } = await supabase
+    const { data, error } = await fetchAllRows(() => supabase
       .from('cases')
       .select(`
         id, case_number, date_submitted, location, description, is_91a,
@@ -351,6 +352,7 @@ function AdminDashboard({ onViewCase, refreshKey, onPrintEscalatedReport }) {
         case_departments ( departments ( name ), statuses ( name, is_closing ), escalated_at, followup_due_date )
       `)
       .order('date_submitted', { ascending: false })
+      .order('id', { ascending: false }))
     if (!error) setCases((data || []).map(withNextFollowup))
     setLoading(false)
   }
@@ -360,19 +362,22 @@ function AdminDashboard({ onViewCase, refreshKey, onPrintEscalatedReport }) {
     // Track accountability per department ASSIGNMENT (case_departments row), not per case —
     // a department whose own assignment is already closed (e.g. referred out) shouldn't be
     // counted just because the case as a whole is still open under some other department.
-    const { data: caseDepts } = await supabase
+    const { data: caseDepts } = await fetchAllRows(() => supabase
       .from('case_departments')
       .select('case_id, department_id, created_at, status_changed_at, followup_due_date, departments ( name ), statuses ( name, is_closing )')
+      .order('id'))
 
-    const { data: allCases } = await supabase
+    const { data: allCases } = await fetchAllRows(() => supabase
       .from('cases')
       .select('id, date_submitted')
+      .order('id'))
 
-    const { data: allComments } = await supabase
+    const { data: allComments } = await fetchAllRows(() => supabase
       .from('case_comments')
       .select('case_id, department_id, created_at')
+      .order('id'))
 
-    if (!caseDepts || !allCases) {
+    if (!caseDepts || !allCases || !allComments) {
       setAccountabilityLoading(false)
       return
     }
@@ -385,7 +390,7 @@ function AdminDashboard({ onViewCase, refreshKey, onPrintEscalatedReport }) {
     // still show up as silent; checking existence alone (the previous bug here) meant a
     // single old comment or status change satisfied this check forever.
     const lastCommentAtByCaseAndDept = {}
-    for (const c of allComments || []) {
+    for (const c of allComments) {
       const key = `${c.case_id}:${c.department_id}`
       lastCommentAtByCaseAndDept[key] = latestDate(lastCommentAtByCaseAndDept[key], c.created_at)
     }

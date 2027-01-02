@@ -485,10 +485,11 @@ function DepartmentDashboard({ departmentId, onViewCase, refreshKey, onBulkPrint
         .map(c => c.id)
 
       if (openCaseIds.length > 0) {
-        const { data: comments } = await supabase
+        const { data: comments } = await fetchAllRows(() => supabase
           .from('case_comments')
           .select('case_id, created_at')
           .in('case_id', openCaseIds)
+          .order('id'))
 
         // Latest comment date per case, not just whether one was EVER posted — a case
         // commented on once, months ago, and silent ever since must still count. Checking

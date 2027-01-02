@@ -11,6 +11,35 @@
 
 export const SYSTEM_UPDATES = [
   {
+    key: '2027-01-update',
+    audience: ['department', 'admin'],
+    date: 'January 2027',
+    title: "What's new in the Service Request System",
+    intro: 'A few changes, several of them based on your feedback:',
+    items: [
+      {
+        heading: 'Choose your own statuses',
+        text: 'Your department dashboard now asks which statuses you use, so your dropdown only shows those. Change them anytime with **Choose statuses**.',
+      },
+      {
+        heading: 'New statuses',
+        text: '**In Review** and **On Hold** keep a case open. **Completed** and **Not Municipally Maintained** close your side.',
+      },
+      {
+        heading: 'More Info Needed',
+        text: 'Write your question and the email address for the answer. The resident is sent both, and the case **stays open**. While you wait, set a **Follow-up Due Date** to pause reminders.',
+      },
+      {
+        heading: 'Archive tab',
+        text: 'Cases closed more than 30 days ago are now under the **Archive** tab, on your dashboard and on Check Status. For details on an archived case, email cmoffice@franklinnh.gov.',
+      },
+      {
+        heading: 'Export to Excel',
+        text: 'Pick a year and download your department\'s cases, including archived ones, and sort them into your own categories in Excel. Descriptions are in residents\' own words, so check them before sharing.',
+      },
+    ],
+  },
+  {
     key: '2026-12-department-update',
     audience: ['department', 'admin'],
     date: 'December 2026',
