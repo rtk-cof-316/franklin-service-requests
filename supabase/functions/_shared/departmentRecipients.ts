@@ -10,11 +10,9 @@ const DEPARTMENT_EMAIL_OVERRIDES: Record<string, string[]> = {
   "City Manager's Office": ['cityhall@franklinnh.gov', 'cmoffice@franklinnh.gov'],
   'City Manager': ['citymgr@franklinnh.gov'],
   'IT': ['cmoffice@franklinnh.gov'],
-  // Assessing has one real user_profiles account (assessingdept@franklinnh.gov, split out
-  // of the old PZA department bucket on 2026-09-17) plus everyone currently on Fire/Code —
-  // a one-time snapshot of Fire/Code's roster as of 2026-09-17, not a live mirror. If
-  // Fire/Code's roster changes later, update this list by hand to match.
-  'Assessing': ['AssessingDept@franklinnh.gov', 'mfoss@franklinnh.gov', 'sbreault@franklinnh.gov', 'dhall@franklinnh.gov', 'fdoffice@franklinnh.gov'],
+  // One named contact for Assessing. Fire/Code is deliberately not copied: they see an
+  // assessment case only if it is referred or added to them.
+  'Assessing': ['aholgate@franklinnh.gov'],
 }
 
 // Addresses that already get their own alert for every NEW case ('admin_new_case' in
